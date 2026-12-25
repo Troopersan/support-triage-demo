@@ -4,6 +4,8 @@ A small demo of support triage. A customer message arrives, it gets a topic and 
 
 **The bike shop, its help articles, the customers and all messages are fictional.** Nothing is connected to a real messaging channel.
 
+**[Try it in your browser](https://troopersan.github.io/support-triage-demo/)** (rule-based mode, nothing to install).
+
 ![The demo page: pick a customer message and see whether it is answered automatically or sent to a person](docs/screenshot.png)
 
 ```mermaid
