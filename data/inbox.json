@@ -1,0 +1,10 @@
+[
+  {"id": "M1", "from": "Ana", "text": "Hi! Are you open on Saturday?", "expected": "replied"},
+  {"id": "M2", "from": "Ben", "text": "How much is a tune-up?", "expected": "replied"},
+  {"id": "M3", "from": "Carla", "text": "My brakes failed on the way home and I fell. I need help today.", "expected": "handed_off"},
+  {"id": "M4", "from": "Diego", "text": "What does it cost to rent an e-bike for a day?", "expected": "replied"},
+  {"id": "M5", "from": "Elena", "text": "I was charged twice for my repair. Please refund one payment.", "expected": "handed_off"},
+  {"id": "M6", "from": "Femi", "text": "Is my bike ready yet? I need it tomorrow.", "expected": "handed_off"},
+  {"id": "M7", "from": "Gus", "text": "What warranty do new bikes have?", "expected": "replied"},
+  {"id": "M8", "from": "Hana", "text": "Do you sell car insurance?", "expected": "handed_off"}
+]

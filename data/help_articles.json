@@ -1,0 +1,11 @@
+[
+  {"id": "HA01", "topic": "hours", "question": "What are your opening hours? Are you open on Saturday or Sunday?", "answer": "We are open Tuesday to Friday from 9:00 to 18:00 and Saturday from 10:00 to 16:00. We are closed on Sunday and Monday."},
+  {"id": "HA02", "topic": "hours", "question": "Is there parking for customers? Where can I park?", "answer": "There is free customer parking behind the shop, and bike racks next to the front door."},
+  {"id": "HA03", "topic": "repairs", "question": "How much does a tune-up or service cost?", "answer": "A basic tune-up costs 45 EUR and a full service costs 90 EUR. Replacement parts are charged separately, and we ask before fitting them."},
+  {"id": "HA04", "topic": "repairs", "question": "How do I book a repair and how long does it take?", "answer": "You can book a repair online or at the counter. Most repairs are ready within 2 working days."},
+  {"id": "HA05", "topic": "repairs", "question": "How much is it to fix a flat tyre or puncture?", "answer": "Fixing a flat tyre costs 12 EUR including a new inner tube, and is usually done the same day."},
+  {"id": "HA06", "topic": "rentals", "question": "How much does it cost to rent a bike?", "answer": "City bikes rent for 18 EUR per day and e-bikes for 35 EUR per day. A helmet and lock are included."},
+  {"id": "HA07", "topic": "rentals", "question": "What do I need to rent a bike? Is there a deposit?", "answer": "To rent a bike you need a photo ID and a 50 EUR deposit, which is returned when the bike comes back."},
+  {"id": "HA08", "topic": "returns_warranty", "question": "Can I return or exchange something I bought?", "answer": "Unused accessories can be returned or exchanged within 30 days with the receipt."},
+  {"id": "HA09", "topic": "returns_warranty", "question": "What warranty do new bikes have?", "answer": "New bikes have a 2 year warranty on the frame and parts. Wear items such as tyres and brake pads are not covered."}
+]

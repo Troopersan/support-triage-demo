@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Support triage: live demo</title>
+<style>
+  :root { color-scheme: light dark; --line: #8884; --accent: #2563eb; --ok: #15803d; --person: #b45309; --high: #b91c1c; }
+  * { box-sizing: border-box; }
+  body { font: 15px/1.4 system-ui, sans-serif; max-width: 68rem; margin: 0 auto; padding: 1rem 1rem 1.5rem; }
+  h1 { font-size: 1.4rem; margin: 0 0 .25rem; }
+  h2 { font-size: 1rem; margin: 0 0 .4rem; }
+  p { margin: .2rem 0 .5rem; }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1rem; margin-top: .75rem; align-items: start; }
+  @media (max-width: 46rem) { main { grid-template-columns: minmax(0, 1fr); } }
+  button, input { font: inherit; border: 1px solid var(--line); border-radius: .5rem; background: transparent; color: inherit; }
+  button { cursor: pointer; }
+  button:disabled { opacity: .5; cursor: wait; }
+  #inbox button { display: block; width: 100%; text-align: left; padding: .35rem .7rem; margin-bottom: .35rem; }
+  #inbox button[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  form { display: flex; gap: .5rem; }
+  input { flex: 1; min-width: 0; padding: .45rem .75rem; }
+  form button { background: var(--accent); border-color: var(--accent); color: #fff; padding: .45rem .9rem; }
+  .tag { display: inline-block; font-size: .75rem; font-weight: 600; border: 1px solid currentColor; border-radius: 1rem; padding: 0 .5rem; margin: .2rem .3rem 0 0; }
+  .replied { color: var(--ok); } .handed_off { color: var(--person); } .high { color: var(--high); }
+  .card { border: 1px solid var(--line); border-radius: .5rem; padding: .9rem 1rem; }
+  .card h2:not(:first-child) { margin-top: 1rem; }
+  ol { margin: 0; padding-left: 1.25rem; }
+  footer { margin-top: 1rem; font-size: .85rem; opacity: .75; border-top: 1px solid var(--line); padding-top: .6rem; }
+</style>
+</head>
+<body>
+<h1>Customer support triage</h1>
+<p>Each message gets a topic and an urgency. Routine questions are answered from help articles; everything else goes to a person. <strong>Cedar Street Bikes</strong>, its customers and all messages are fictional.</p>
+<p id="status" role="status">Loading Python in your browser. The first visit takes a few seconds.</p>
+
+<main>
+  <section>
+    <h2 id="count">Simulated inbox</h2>
+    <div id="inbox"></div>
+    <form id="form">
+      <input id="message" aria-label="Customer message" placeholder="Write your own message" autocomplete="off" maxlength="300" required>
+      <button id="send" disabled>Triage</button>
+    </form>
+  </section>
+  <section class="card" id="detail" aria-live="polite" hidden></section>
+</main>
+
+<footer>This page runs a rule-based stand-in, so it needs no API key and calls no AI model. Your text is not sent to a server. The version with two Claude agents is in the source code and runs from the command line, with the same routing rules.</footer>
+
+<script src="https://cdn.jsdelivr.net/pyodide/v314.0.8/full/pyodide.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const FILES = ["support_triage/__init__.py", "support_triage/core.py", "support_triage/knowledge.py",
+               "support_triage/offline.py", "data/help_articles.json", "data/inbox.json"];
+const BRIDGE = `
+import json
+from dataclasses import asdict
+from support_triage.offline import triage_message
+
+def run(message):
+    return json.dumps(asdict(triage_message(message)))
+`;
+const LABELS = { replied: "Auto-replied", handed_off: "Sent to a person" };
+
+function el(tag, text, className) {
+  const node = document.createElement(tag);
+  if (text) node.textContent = text;
+  if (className) node.className = className;
+  return node;
+}
+
+function tags(result) {
+  const box = el("span");
+  box.append(
+    el("span", LABELS[result.action], `tag ${result.action}`),
+    el("span", result.topic.replace("_", " "), "tag"),
+    el("span", `${result.urgency} urgency`, result.urgency === "high" ? "tag high" : "tag"),
+  );
+  return box;
+}
+
+function show(sender, message, result, row) {
+  for (const other of $("inbox").children) other.setAttribute("aria-pressed", String(other === row));
+  const steps = el("ol");
+  steps.append(...result.steps.map((step) => el("li", step)));
+  const replied = result.action === "replied";
+  $("detail").replaceChildren(
+    el("h2", `${sender} wrote`), el("p", message), tags(result),
+    el("h2", replied ? "Reply sent to the customer" : "Note for staff"),
+    el("p", replied ? result.reply : result.reason),
+    el("h2", "What happened"), steps,
+  );
+  $("detail").hidden = false;
+}
+
+async function start() {
+  const pyodide = await loadPyodide();
+  for (const folder of ["support_triage", "data"]) pyodide.FS.mkdirTree(`/app/${folder}`);
+  const texts = {};
+  for (const path of FILES) {
+    const response = await fetch(path);
+    if (!response.ok) throw new Error(`${path}: ${response.status}`);
+    texts[path] = await response.text();
+    pyodide.FS.writeFile(`/app/${path}`, texts[path]);
+  }
+  pyodide.runPython(`import sys; sys.path.insert(0, "/app")`);
+  pyodide.runPython(BRIDGE);
+  const run = pyodide.globals.get("run");
+  return { triage: (message) => JSON.parse(run(message)), inbox: JSON.parse(texts["data/inbox.json"]) };
+}
+
+start().then(({ triage, inbox }) => {
+  let replied = 0;
+  const rows = inbox.map((item) => {
+    const result = triage(item.text);
+    if (result.action === "replied") replied += 1;
+    const row = el("button");
+    row.type = "button";
+    row.append(el("strong", `${item.from}: `), item.text, el("br"), tags(result));
+    row.addEventListener("click", () => show(item.from, item.text, result, row));
+    $("inbox").append(row);
+    return row;
+  });
+  $("count").textContent = `Simulated inbox: ${replied} auto-replied, ${inbox.length - replied} sent to a person`;
+  rows[inbox.findIndex((item) => item.id === "M3")].click();
+  $("form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    const text = $("message").value;
+    show("You", text, triage(text), null);
+  });
+  $("send").disabled = false;
+  $("status").hidden = true;
+}).catch((error) => {
+  console.error(error);
+  $("status").textContent = "The demo could not load. Check your connection and reload, or read the source code.";
+});
+</script>
+</body>
+</html>
