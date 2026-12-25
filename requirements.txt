@@ -1,2 +1,4 @@
-# Only needed for --live. The demo page, offline mode and tests use the standard library.
+# Only needed for --live (anthropic) or --openai (openai). The demo page, offline mode
+# and tests use the standard library.
 anthropic>=2.20
+openai

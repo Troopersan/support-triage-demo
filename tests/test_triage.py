@@ -9,6 +9,7 @@ from support_triage.agents import triage_message as live_triage
 from support_triage.core import HANDED_OFF, REPLIED
 from support_triage.knowledge import DATA
 from support_triage.offline import triage_message
+from support_triage.openai_agents import triage_message as openai_triage
 
 
 class OfflineAutoReplyTests(unittest.TestCase):
@@ -161,6 +162,53 @@ class AgentTests(unittest.TestCase):
         outcome, _ = self.run_agents()  # the first call raises
         self.assertEqual(outcome.action, HANDED_OFF)
         self.assertIn("Automation failed", outcome.reason)
+
+
+def openai_response(*items, status="completed", text=""):
+    return SimpleNamespace(status=status, output=list(items), output_text=text)
+
+
+def function_call(name, data):
+    item = {"type": "function_call", "name": name, "arguments": json.dumps(data), "call_id": name}
+    return SimpleNamespace(**item, to_dict=lambda: item)
+
+
+class OpenAIAgentTests(unittest.TestCase):
+    TRIAGE = json.dumps({"topic": "repairs", "urgency": "low", "summary": "s",
+                         "wants_person": False})
+
+    def run_agents(self, *responses):
+        queue, requests = list(responses), []
+
+        def create(**request):
+            requests.append(request)
+            return queue.pop(0)
+
+        client = SimpleNamespace(responses=SimpleNamespace(create=create))
+        return openai_triage("How much is a tune-up?", client=client), requests
+
+    def test_auto_reply(self):
+        outcome, requests = self.run_agents(
+            openai_response(text=self.TRIAGE),
+            openai_response(function_call(*SEARCH)),
+            openai_response(function_call(*send())))
+        self.assertEqual(outcome.action, REPLIED, outcome.reason)
+        self.assertEqual(requests[2]["input"][-1]["type"], "function_call_output")
+
+    def test_invented_price_is_blocked(self):
+        outcome, _ = self.run_agents(
+            openai_response(text=self.TRIAGE),
+            openai_response(function_call(*SEARCH)),
+            openai_response(function_call(*send("Only 20 EUR!"))),
+            openai_response(function_call("hand_off", {"reason": "Blocked."})))
+        self.assertEqual(outcome.action, HANDED_OFF)
+        self.assertTrue(any("Reply blocked" in step for step in outcome.steps))
+
+    def test_incomplete_response_runs_no_tools(self):
+        outcome, _ = self.run_agents(
+            openai_response(text=self.TRIAGE),
+            openai_response(function_call(*send()), status="incomplete"))
+        self.assertEqual(outcome.action, HANDED_OFF)
 
 
 class CommandLineTests(unittest.TestCase):

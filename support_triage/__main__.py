@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import os
 import sys
 
 from .core import REPLIED, Outcome
@@ -20,8 +21,11 @@ def show(sender: str, message: str, outcome: Outcome) -> None:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="support_triage", description=__doc__)
     parser.add_argument("message", nargs="?", help="a customer message; omit to run the inbox")
-    parser.add_argument("--live", action="store_true",
-                        help="use the Claude agents (needs credentials; billed)")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--live", action="store_true",
+                      help="use the Claude agents (needs credentials; billed)")
+    mode.add_argument("--openai", action="store_true",
+                      help="use the OpenAI agents (needs OPENAI_API_KEY; billed)")
     args = parser.parse_args(argv)
 
     if args.live:
@@ -31,6 +35,18 @@ def main(argv: list[str] | None = None) -> int:
             print("Install the SDK first: pip install -r requirements.txt", file=sys.stderr)
             return 1
         from .agents import triage_message
+    elif args.openai:
+        try:
+            import openai  # noqa: F401
+        except ImportError:
+            print("Install the SDK first: pip install -r requirements.txt", file=sys.stderr)
+            return 1
+        if not os.environ.get("OPENAI_API_KEY"):
+            print("Set OPENAI_API_KEY first.", file=sys.stderr)
+            return 1
+        from .openai_agents import MODEL, triage_message
+
+        print(f"OpenAI mode: model {MODEL}. Calls are billed to your account.")
     else:
         from .offline import triage_message
 
@@ -42,7 +58,11 @@ def main(argv: list[str] | None = None) -> int:
         with open(DATA / "inbox.json", encoding="utf-8") as handle:
             inbox = json.load(handle)
     for item in inbox:
-        show(item["from"], item["text"], triage_message(item["text"]))
+        outcome = triage_message(item["text"])
+        show(item["from"], item["text"], outcome)
+        if args.live or args.openai:
+            for step in outcome.steps:
+                print(f"    - {step}")
     return 0
 
 

@@ -21,9 +21,9 @@ flowchart LR
 
 ## Two ways to run it
 
-| | Offline mode (default) | Live mode (`--live`) |
+| | Offline mode (default) | Live modes |
 |---|---|---|
-| Who decides | A rule-based stand-in, **not AI** | Two Claude agents |
+| Who decides | A rule-based stand-in, **not AI** | Two AI agents, from Claude (`--live`) or OpenAI (`--openai`) |
 | API key | Not needed | Needed, billed to your account |
 | Used by | The web page, the tests | The command line |
 
@@ -49,7 +49,13 @@ ant auth login        # or set ANTHROPIC_API_KEY, ant CLI: https://platform.clau
 python -m support_triage --live "My brakes feel strange, is it safe to ride?"
 ```
 
-Each message takes one API call for triage and, if it is routine, usually two or three more to answer. The model (`claude-opus-5-6`) requires 30-day data retention on the API account.
+Or with OpenAI (`gpt-6-luna`, set `OPENAI_API_KEY` first):
+
+```bash
+python -m support_triage --openai
+```
+
+Each message takes one API call for triage and, if it is routine, usually two or three more to answer. The Claude model (`claude-opus-5-6`) requires 30-day data retention on the API account.
 
 ## Safety rules
 

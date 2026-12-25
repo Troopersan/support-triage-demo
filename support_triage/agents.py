@@ -90,6 +90,33 @@ def _customer_message(message: str) -> dict:
     return {"role": "user", "content": f"<customer_message>\n{message}\n</customer_message>"}
 
 
+def run_tool(name: str, data: dict, articles: list, seen: dict, steps: list[str]):
+    """Run one tool call. Returns (accepted reply or None, result text, is_error)."""
+    if name == "search_help_articles":
+        found = search(str(data.get("query", "")), articles)
+        seen.update({a.id: a for a in found})
+        steps.append(f"Reply agent searched: {', '.join(a.id for a in found) or 'no match'}")
+        return None, "\n".join(f"[{a.id}] {a.answer}" for a in found) or "No article matches.", False
+    if name == "send_reply":
+        reply, ids = data.get("reply"), data.get("article_ids")
+        if isinstance(reply, str) and isinstance(ids, list):
+            error = reply_problem(reply, ids, seen)
+        else:
+            error = "Invalid input."
+        if not error:
+            return (reply.strip(), ids), "", False
+        steps.append(f"Reply blocked: {error}")
+        return None, error, True
+    return None, f"Unknown tool: {name}", True
+
+
+def parse_triage(text: str) -> Triage:
+    triage = Triage(**json.loads(text))
+    if triage.topic not in TOPICS or triage.urgency not in URGENCIES:
+        raise HandOff("The triage agent returned an unknown topic or urgency.")
+    return triage
+
+
 def classify(message: str, client) -> Triage:
     response = _create(
         client,
@@ -103,10 +130,7 @@ def classify(message: str, client) -> Triage:
     if response.stop_reason != "end_turn":
         raise HandOff(f"The triage agent stopped early ({response.stop_reason}).")
     text = [b.text for b in response.content if b.type == "text"][-1]
-    triage = Triage(**json.loads(text))
-    if triage.topic not in TOPICS or triage.urgency not in URGENCIES:
-        raise HandOff("The triage agent returned an unknown topic or urgency.")
-    return triage
+    return parse_triage(text)
 
 
 def answer(message: str, triage: Triage, steps: list[str], client) -> tuple[str, list[str]]:
@@ -134,27 +158,11 @@ def answer(message: str, triage: Triage, steps: list[str], client) -> tuple[str,
 
         results = []
         for call in calls:
-            error = None
-            if call.name == "search_help_articles":
-                found = search(str(call.input.get("query", "")), articles)
-                seen.update({a.id: a for a in found})
-                steps.append(f"Reply agent searched: {', '.join(a.id for a in found) or 'no match'}")
-                content = "\n".join(f"[{a.id}] {a.answer}" for a in found) or "No article matches."
-            elif call.name == "send_reply":
-                reply = call.input.get("reply")
-                ids = call.input.get("article_ids")
-                if isinstance(reply, str) and isinstance(ids, list):
-                    error = reply_problem(reply, ids, seen)
-                else:
-                    error = "Invalid input."
-                if not error:
-                    return reply.strip(), ids
-                steps.append(f"Reply blocked: {error}")
-                content = error
-            else:
-                error = content = f"Unknown tool: {call.name}"
+            reply, content, is_error = run_tool(call.name, call.input, articles, seen, steps)
+            if reply:
+                return reply
             results.append({"type": "tool_result", "tool_use_id": call.id,
-                            "content": content, "is_error": bool(error)})
+                            "content": content, "is_error": is_error})
 
         messages.append({"role": "assistant", "content": response.content})
         messages.append({"role": "user", "content": results})
