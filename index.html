@@ -5,46 +5,52 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Support triage: live demo</title>
 <style>
-  :root { color-scheme: light dark; --line: #8884; --accent: #2563eb; --ok: #15803d; --person: #b45309; --high: #b91c1c; }
+  :root { color-scheme: light dark; --line: #8884; --accent: #2563eb; --ok: #15803d; --person: #b45309; }
   * { box-sizing: border-box; }
-  body { font: 15px/1.4 system-ui, sans-serif; max-width: 68rem; margin: 0 auto; padding: 1rem 1rem 1.5rem; }
-  h1 { font-size: 1.4rem; margin: 0 0 .25rem; }
-  h2 { font-size: 1rem; margin: 0 0 .4rem; }
+  body { font: 16px/1.45 system-ui, sans-serif; max-width: 46rem; margin: 0 auto; padding: 1.25rem 1rem 2rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .3rem; }
+  h2 { font-size: 1.05rem; margin: 1.5rem 0 .5rem; }
+  h3 { font-size: .9rem; margin: .9rem 0 .35rem; }
   p { margin: .2rem 0 .5rem; }
-  main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1rem; margin-top: .75rem; align-items: start; }
-  @media (max-width: 46rem) { main { grid-template-columns: minmax(0, 1fr); } }
   button, input { font: inherit; border: 1px solid var(--line); border-radius: .5rem; background: transparent; color: inherit; }
   button { cursor: pointer; }
   button:disabled { opacity: .5; cursor: wait; }
-  #inbox button { display: block; width: 100%; text-align: left; padding: .35rem .7rem; margin-bottom: .35rem; }
-  #inbox button[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  .groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 0 1rem; }
+  .groups button { display: block; width: 100%; text-align: left; padding: .45rem .7rem; margin-bottom: .4rem; font-size: .92rem; }
+  button[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
   form { display: flex; gap: .5rem; }
-  input { flex: 1; min-width: 0; padding: .45rem .75rem; }
-  form button { background: var(--accent); border-color: var(--accent); color: #fff; padding: .45rem .9rem; }
-  .tag { display: inline-block; font-size: .75rem; font-weight: 600; border: 1px solid currentColor; border-radius: 1rem; padding: 0 .5rem; margin: .2rem .3rem 0 0; }
-  .replied { color: var(--ok); } .handed_off { color: var(--person); } .high { color: var(--high); }
-  .card { border: 1px solid var(--line); border-radius: .5rem; padding: .9rem 1rem; }
-  .card h2:not(:first-child) { margin-top: 1rem; }
-  ol { margin: 0; padding-left: 1.25rem; }
-  footer { margin-top: 1rem; font-size: .85rem; opacity: .75; border-top: 1px solid var(--line); padding-top: .6rem; }
+  input { flex: 1; min-width: 0; padding: .5rem .75rem; }
+  form button { background: var(--accent); border-color: var(--accent); color: #fff; padding: .5rem 1rem; }
+  small { opacity: .75; }
+  .replied { --tone: var(--ok); } .handed_off { --tone: var(--person); }
+  #result > div { border: 2px solid var(--tone); border-radius: .75rem; padding: .9rem 1rem; }
+  .verdict { color: var(--tone); font-size: 1.3rem; font-weight: 700; margin: 0 0 .5rem; }
+  .bubble { border-radius: .75rem; padding: .55rem .8rem; margin: 0 0 .5rem; background: #8882; width: fit-content; max-width: 90%; }
+  .bubble.out { margin-left: auto; background: color-mix(in srgb, var(--tone) 16%, transparent); }
+  .who { display: block; font-size: .78rem; font-weight: 600; opacity: .75; }
+  dl { display: grid; grid-template-columns: auto 1fr; gap: .15rem .9rem; margin: .8rem 0 0; border-top: 1px solid var(--line); padding-top: .6rem; font-size: .92rem; }
+  dt { font-weight: 600; } dd { margin: 0; }
+  footer { margin-top: 1.5rem; font-size: .85rem; opacity: .75; border-top: 1px solid var(--line); padding-top: .6rem; }
 </style>
 </head>
 <body>
-<h1>Customer support triage</h1>
-<p>Each message gets a topic and an urgency. Routine questions are answered from help articles; everything else goes to a person. <strong>Cedar Street Bikes</strong>, its customers and all messages are fictional.</p>
+<h1>Which customer messages can be answered automatically?</h1>
+<p>This demo answers simple questions on its own and sends everything else to a person. The shop, <strong>Cedar Street Bikes</strong>, and its customers are fictional.</p>
 <p id="status" role="status">Loading Python in your browser. The first visit takes a few seconds.</p>
 
-<main>
-  <section>
-    <h2 id="count">Simulated inbox</h2>
-    <div id="inbox"></div>
-    <form id="form">
-      <input id="message" aria-label="Customer message" placeholder="Write your own message" autocomplete="off" maxlength="300" required>
-      <button id="send" disabled>Triage</button>
-    </form>
-  </section>
-  <section class="card" id="detail" aria-live="polite" hidden></section>
-</main>
+<h2>1. Click a customer message</h2>
+<div class="groups">
+  <section><h3>Simple questions: expect an automatic reply</h3><div id="replied"></div></section>
+  <section><h3>Sensitive or unknown: expect a person</h3><div id="handed_off"></div></section>
+</div>
+<form id="form">
+  <input id="message" aria-label="Your own message" placeholder="Or write your own, in English" autocomplete="off" maxlength="300" required>
+  <button id="send" disabled>Send</button>
+</form>
+<small>It only knows about opening hours, repairs, rentals, returns and warranty.</small>
+
+<h2>2. See what happens</h2>
+<section id="result" aria-live="polite"></section>
 
 <footer>This page runs a rule-based stand-in, so it needs no API key and calls no AI model. Your text is not sent to a server. The version with two Claude agents is in the source code and runs from the command line, with the same routing rules.</footer>
 
@@ -61,8 +67,6 @@ from support_triage.offline import triage_message
 def run(message):
     return json.dumps(asdict(triage_message(message)))
 `;
-const LABELS = { replied: "Auto-replied", handed_off: "Sent to a person" };
-
 function el(tag, text, className) {
   const node = document.createElement(tag);
   if (text) node.textContent = text;
@@ -70,28 +74,34 @@ function el(tag, text, className) {
   return node;
 }
 
-function tags(result) {
-  const box = el("span");
-  box.append(
-    el("span", LABELS[result.action], `tag ${result.action}`),
-    el("span", result.topic.replace("_", " "), "tag"),
-    el("span", `${result.urgency} urgency`, result.urgency === "high" ? "tag high" : "tag"),
-  );
-  return box;
+function bubble(who, text, className) {
+  const node = el("p", "", className);
+  node.append(el("span", who, "who"), text);
+  return node;
 }
 
-function show(sender, message, result, row) {
-  for (const other of $("inbox").children) other.setAttribute("aria-pressed", String(other === row));
-  const steps = el("ol");
-  steps.append(...result.steps.map((step) => el("li", step)));
+function show(sender, message, result, button) {
+  for (const other of document.querySelectorAll(".groups button")) {
+    other.setAttribute("aria-pressed", String(other === button));
+  }
   const replied = result.action === "replied";
-  $("detail").replaceChildren(
-    el("h2", `${sender} wrote`), el("p", message), tags(result),
-    el("h2", replied ? "Reply sent to the customer" : "Note for staff"),
-    el("p", replied ? result.reply : result.reason),
-    el("h2", "What happened"), steps,
+  const facts = el("dl");
+  for (const [name, value] of [
+    ["Topic", result.topic.replace("_", " ")],
+    ["Urgency", result.urgency],
+    replied ? ["Source", `help article ${result.article_ids.join(", ")}`] : ["Why", result.reason],
+  ]) facts.append(el("dt", name), el("dd", value));
+
+  const card = el("div", "", result.action);
+  card.append(
+    el("p", replied ? "\u2713 Answered automatically" : "\u2192 Sent to a person", "verdict"),
+    bubble(sender, message, "bubble"),
+    replied
+      ? bubble("Automatic reply", result.reply, "bubble out")
+      : bubble("No automatic reply", "This message is now waiting for your team.", "bubble out"),
+    facts,
   );
-  $("detail").hidden = false;
+  $("result").replaceChildren(card);
 }
 
 async function start() {
@@ -111,23 +121,19 @@ async function start() {
 }
 
 start().then(({ triage, inbox }) => {
-  let replied = 0;
-  const rows = inbox.map((item) => {
-    const result = triage(item.text);
-    if (result.action === "replied") replied += 1;
-    const row = el("button");
-    row.type = "button";
-    row.append(el("strong", `${item.from}: `), item.text, el("br"), tags(result));
-    row.addEventListener("click", () => show(item.from, item.text, result, row));
-    $("inbox").append(row);
-    return row;
+  const buttons = inbox.map((item) => {
+    const button = el("button", item.text);
+    button.type = "button";
+    button.addEventListener("click", () => show(item.from, item.text, triage(item.text), button));
+    $(item.expected).append(button);
+    return button;
   });
-  $("count").textContent = `Simulated inbox: ${replied} auto-replied, ${inbox.length - replied} sent to a person`;
-  rows[inbox.findIndex((item) => item.id === "M3")].click();
+  buttons[0].click();
   $("form").addEventListener("submit", (event) => {
     event.preventDefault();
     const text = $("message").value;
     show("You", text, triage(text), null);
+    $("result").scrollIntoView({ behavior: "smooth", block: "nearest" });
   });
   $("send").disabled = false;
   $("status").hidden = true;

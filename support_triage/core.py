@@ -42,6 +42,8 @@ def staff_reason(triage: Triage) -> str | None:
         return "The customer asked for a person."
     if triage.urgency == "high":
         return "High urgency messages always go to a person."
+    if triage.topic == "other":
+        return "This is not a subject the automation knows."
     if triage.topic not in ROUTINE_TOPICS:
         return f"Topic '{triage.topic}' is always handled by staff."
     return None

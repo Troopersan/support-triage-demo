@@ -4,7 +4,7 @@ A small demo of support triage. A customer message arrives, it gets a topic and 
 
 **The bike shop, its help articles, the customers and all messages are fictional.** Nothing is connected to a real messaging channel.
 
-![The demo page: a simulated inbox with each message auto-replied or sent to a person](docs/screenshot.png)
+![The demo page: pick a customer message and see whether it is answered automatically or sent to a person](docs/screenshot.png)
 
 ```mermaid
 flowchart LR
