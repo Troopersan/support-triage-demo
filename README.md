@@ -68,6 +68,19 @@ These are enforced in code, not only asked for in a prompt:
 - **Failures go to a person**: API errors, refusals, cut-off answers and too many turns.
 - **Customer text is treated as data.** This lowers the risk of prompt injection but does not remove it.
 
+## Live test
+
+One run of the simulated inbox with OpenAI `gpt-6-luna` (`--openai`), on 25 December 2026:
+
+| Measure | Result |
+|---|---|
+| Messages sent to the expected destination | 8 of 8 |
+| Answered automatically | 4 (their facts matched the cited articles, checked by hand) |
+| Sent to a person | 4 |
+| Errors | 0 |
+
+This is a smoke test, not an accuracy figure: eight easy messages written for this demo, run once. No reply had to be blocked. The Claude agents have not been run against the real API.
+
 ## Limits and next steps
 
 - The tests run the agent loop against a fake client. They check the code around the model, not how well the model classifies or writes. A labelled message set scored in live mode would be the next step.
