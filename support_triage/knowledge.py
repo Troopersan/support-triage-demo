@@ -56,7 +56,7 @@ def search(query: str, articles: list[Article], min_coverage: float = 0.2) -> li
     """
     docs = [Counter(tokenize(f"{a.question} {a.answer}")) for a in articles]
     average = sum(sum(d.values()) for d in docs) / len(docs)
-    terms = set(tokenize(query))
+    terms = sorted(set(tokenize(query)))  # sorted, so results never depend on set order
 
     def idf(term):
         found = sum(term in d for d in docs)

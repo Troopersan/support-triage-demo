@@ -12,6 +12,7 @@
   h2 { font-size: 1.05rem; margin: 1.5rem 0 .5rem; }
   h3 { font-size: .9rem; margin: .9rem 0 .35rem; }
   p { margin: .2rem 0 .5rem; }
+  #status:empty { display: none; }
   button, input { font: inherit; border: 1px solid var(--line); border-radius: .5rem; background: transparent; color: inherit; }
   button { cursor: pointer; }
   button:disabled { opacity: .5; cursor: wait; }
@@ -25,6 +26,9 @@
   .replied { --tone: var(--ok); } .handed_off { --tone: var(--person); }
   #result > div { border: 2px solid var(--tone); border-radius: .75rem; padding: .9rem 1rem; }
   .verdict { color: var(--tone); font-size: 1.3rem; font-weight: 700; margin: 0 0 .5rem; }
+  .source { font-size: .85rem; font-weight: 600; margin: 0 0 .7rem; }
+  .source.ai::before { content: "\25CF\00a0"; color: var(--accent); }
+  .source.rules { border-left: 4px solid var(--person); padding-left: .6rem; }
   .bubble { border-radius: .75rem; padding: .55rem .8rem; margin: 0 0 .5rem; background: #8882; width: fit-content; max-width: 90%; }
   .bubble.out { margin-left: auto; background: color-mix(in srgb, var(--tone) 16%, transparent); }
   .who { display: block; font-size: .78rem; font-weight: 600; opacity: .75; }
@@ -35,8 +39,8 @@
 </head>
 <body>
 <h1>Which customer messages can be answered automatically?</h1>
-<p>This demo answers simple questions on its own and sends everything else to a person. The shop, <strong>Cedar Street Bikes</strong>, and its customers are fictional.</p>
-<p id="status" role="status">Loading Python in your browser. The first visit takes a few seconds.</p>
+<p><span id="intro">This demo answers simple questions on its own and sends everything else to a person.</span> The shop, <strong>Cedar Street Bikes</strong>, and its customers are fictional.</p>
+<p id="status" role="status">Loading.</p>
 
 <h2>1. Click a customer message</h2>
 <div class="groups">
@@ -44,21 +48,24 @@
   <section><h3>Sensitive or unknown: expect a person</h3><div id="handed_off"></div></section>
 </div>
 <form id="form">
-  <input id="message" aria-label="Your own message" placeholder="Or write your own, in English" autocomplete="off" maxlength="300" required>
+  <input id="message" aria-label="Your own message" placeholder="Or write your own" autocomplete="off" maxlength="300" required>
   <button id="send" disabled>Send</button>
 </form>
-<small>It only knows about opening hours, repairs, rentals, returns and warranty.</small>
+<small>It only knows about opening hours, repairs, rentals, returns and warranty. <strong id="privacy"></strong></small>
 
 <h2>2. See what happens</h2>
 <section id="result" aria-live="polite"></section>
 
-<footer>This page runs a rule-based stand-in, so it needs no API key and calls no AI model. Your text is not sent to a server. The version with two AI agents (Claude or OpenAI) runs from the command line, with the same routing rules.</footer>
+<footer id="footer"></footer>
 
-<script src="https://cdn.jsdelivr.net/pyodide/v314.0.8/full/pyodide.js"></script>
 <script>
+// Address of the server in worker/. While it is empty, the page uses only the rules.
+const AI_SERVER = ["localhost", "127.0.0.1"].includes(location.hostname) ? "http://127.0.0.1:8787/triage" : "";
+const PYODIDE = "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/pyodide.js";
+
 const $ = (id) => document.getElementById(id);
 const FILES = ["support_triage/__init__.py", "support_triage/core.py", "support_triage/knowledge.py",
-               "support_triage/offline.py", "data/help_articles.json", "data/inbox.json"];
+               "support_triage/offline.py", "data/help_articles.json"];
 const BRIDGE = `
 import json
 from dataclasses import asdict
@@ -67,6 +74,12 @@ from support_triage.offline import triage_message
 def run(message):
     return json.dumps(asdict(triage_message(message)))
 `;
+const NOT_AI = {
+  limit_visitor: "you reached today's limit of AI answers",
+  limit_total: "this demo reached today's limit of AI answers",
+  unavailable: "the AI service is not available right now",
+};
+
 function el(tag, text, className) {
   const node = document.createElement(tag);
   if (text) node.textContent = text;
@@ -80,10 +93,16 @@ function bubble(who, text, className) {
   return node;
 }
 
-function show(sender, message, result, button) {
-  for (const other of document.querySelectorAll(".groups button")) {
-    other.setAttribute("aria-pressed", String(other === button));
+function source(result) {
+  if (result.usage) {
+    const calls = result.usage.calls === 1 ? "1 call" : `${result.usage.calls} calls`;
+    return el("p", `Live AI: ${result.usage.model}, ${calls}`, "source ai");
   }
+  const why = result.notAI ? `: ${NOT_AI[result.notAI]}` : "";
+  return el("p", `Not AI. Simple rules decided this one${why}.`, "source rules");
+}
+
+function show(sender, message, result) {
   const replied = result.action === "replied";
   const facts = el("dl");
   for (const [name, value] of [
@@ -95,6 +114,7 @@ function show(sender, message, result, button) {
   const card = el("div", "", result.action);
   card.append(
     el("p", replied ? "\u2713 Answered automatically" : "\u2192 Sent to a person", "verdict"),
+    source(result),
     bubble(sender, message, "bubble"),
     replied
       ? bubble("Automatic reply", result.reply, "bubble out")
@@ -104,42 +124,109 @@ function show(sender, message, result, button) {
   $("result").replaceChildren(card);
 }
 
-async function start() {
-  const pyodide = await loadPyodide();
-  for (const folder of ["support_triage", "data"]) pyodide.FS.mkdirTree(`/app/${folder}`);
-  const texts = {};
-  for (const path of FILES) {
-    const response = await fetch(path);
-    if (!response.ok) throw new Error(`${path}: ${response.status}`);
-    texts[path] = await response.text();
-    pyodide.FS.writeFile(`/app/${path}`, texts[path]);
-  }
-  pyodide.runPython(`import sys; sys.path.insert(0, "/app")`);
-  pyodide.runPython(BRIDGE);
-  const run = pyodide.globals.get("run");
-  return { triage: (message) => JSON.parse(run(message)), inbox: JSON.parse(texts["data/inbox.json"]) };
+// The rules are Python running in the browser. They load only when needed.
+let rules;
+function loadRules() {
+  rules ??= (async () => {
+    await new Promise((resolve, reject) => {
+      const script = el("script");
+      Object.assign(script, { src: PYODIDE, onload: resolve, onerror: () => reject(new Error("Pyodide")) });
+      document.head.append(script);
+    });
+    const pyodide = await loadPyodide();
+    for (const folder of ["support_triage", "data"]) pyodide.FS.mkdirTree(`/app/${folder}`);
+    for (const path of FILES) {
+      const response = await fetch(path);
+      if (!response.ok) throw new Error(`${path}: ${response.status}`);
+      pyodide.FS.writeFile(`/app/${path}`, await response.text());
+    }
+    pyodide.runPython(`import sys; sys.path.insert(0, "/app")`);
+    pyodide.runPython(BRIDGE);
+    const run = pyodide.globals.get("run");
+    return (message) => JSON.parse(run(message));
+  })();
+  rules.catch(() => { rules = undefined; }); // so the next click tries again
+  return rules;
 }
 
-start().then(({ triage, inbox }) => {
+async function triage(message) {
+  let notAI = "";
+  if (AI_SERVER) {
+    try {
+      const response = await fetch(AI_SERVER, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ message }),
+        signal: AbortSignal.timeout(60000),
+      });
+      const body = await response.json();
+      if (response.ok) return body;
+      notAI = body.error in NOT_AI ? body.error : "unavailable";
+    } catch {
+      notAI = "unavailable";
+    }
+    $("status").textContent = "No AI answer. Loading the simple rules instead.";
+  }
+  return { ...(await loadRules())(message), notAI };
+}
+
+async function ask(sender, message, button) {
+  const controls = document.querySelectorAll("button");
+  for (const other of document.querySelectorAll(".groups button")) {
+    other.setAttribute("aria-pressed", String(other === button));
+  }
+  for (const control of controls) control.disabled = true;
+  $("result").replaceChildren(el("p", AI_SERVER ? "Two AI agents are working on it. This takes a few seconds." : "Working on it."));
+  try {
+    show(sender, message, await triage(message));
+    $("status").textContent = "";
+  } catch (error) {
+    console.error(error);
+    $("result").replaceChildren();
+    $("status").textContent = "The demo could not load. Check your connection and try again.";
+  }
+  for (const control of controls) control.disabled = false;
+  $("result").scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+async function start() {
+  if (AI_SERVER) {
+    $("intro").textContent = "Two AI agents answer simple questions and send everything else to a person.";
+    $("privacy").textContent = "Your text is sent to an AI service (OpenAI), so please do not write personal data.";
+    $("footer").textContent = "The first agent finds the topic and urgency, and the second one answers from help articles. "
+      + "Rules in code decide what may be answered and block replies with numbers that are not in the articles. "
+      + "Your text goes through this demo's server on Cloudflare to OpenAI. This demo does not save it; OpenAI may keep it for up to 30 days to detect abuse. "
+      + "AI answers per day are limited, counted with a code made from your IP address and deleted every day. When they run out, simple rules take over and the result says so.";
+  } else {
+    $("status").textContent = "Loading Python in your browser. The first visit takes a few seconds.";
+    $("footer").textContent = "This page runs a rule-based stand-in, so it needs no API key and calls no AI model. Your text is not sent to a server. "
+      + "The version with two AI agents (Claude or OpenAI) runs from the command line, with the same routing rules.";
+  }
+  const inbox = await (await fetch("data/inbox.json")).json();
   const buttons = inbox.map((item) => {
     const button = el("button", item.text);
     button.type = "button";
-    button.addEventListener("click", () => show(item.from, item.text, triage(item.text), button));
+    button.addEventListener("click", () => ask(item.from, item.text, button));
     $(item.expected).append(button);
     return button;
   });
-  buttons[0].click();
   $("form").addEventListener("submit", (event) => {
     event.preventDefault();
-    const text = $("message").value;
-    show("You", text, triage(text), null);
-    $("result").scrollIntoView({ behavior: "smooth", block: "nearest" });
+    ask("You", $("message").value, null);
   });
   $("send").disabled = false;
-  $("status").hidden = true;
-}).catch((error) => {
+  if (AI_SERVER) {
+    // No AI call before the visitor asks for one.
+    $("status").textContent = "";
+    $("result").append(el("p", "Click a message above to send it to the AI agents."));
+  } else {
+    buttons[0].click();
+  }
+}
+
+start().catch((error) => {
   console.error(error);
-  $("status").textContent = "The demo could not load. Check your connection and reload, or read the source code.";
+  $("status").textContent = "The demo could not load. Check your connection and reload.";
 });
 </script>
 </body>

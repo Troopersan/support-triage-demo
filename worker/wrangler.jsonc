@@ -1,0 +1,18 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "support-triage-demo",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-25",
+  "workers_dev": true,
+  "preview_urls": false,
+  // Nothing about visitors is logged.
+  "observability": { "enabled": false },
+  "vars": {
+    "ALLOWED_ORIGINS": "https://troopersan.github.io",
+    "DAILY_PER_VISITOR": "15",
+    "DAILY_TOTAL": "100"
+  },
+  // OPENAI_API_KEY is a secret, set with: npx wrangler secret put OPENAI_API_KEY
+  "durable_objects": { "bindings": [{ "name": "QUOTA", "class_name": "Quota" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Quota"] }]
+}

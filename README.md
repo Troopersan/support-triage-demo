@@ -21,15 +21,15 @@ flowchart LR
     G -->|blocked| A
 ```
 
-## Two ways to run it
+## Ways to run it
 
 | | Offline mode (default) | Live modes |
 |---|---|---|
 | Who decides | A rule-based stand-in, **not AI** | Two AI agents, from Claude (`--live`) or OpenAI (`--openai`) |
 | API key | Not needed | Needed, billed to your account |
-| Used by | The web page, the tests | The command line |
+| Used by | The web page when AI is not available, the tests | The command line; the web page, through the server in `worker/` (OpenAI only) |
 
-Both share the router and the reply check.
+All of them share the router and the reply check. The server is a JavaScript port, and a test checks that both versions decide the same.
 
 ## Run it locally
 
@@ -41,7 +41,7 @@ python -m support_triage "Are you open Sunday?"   # one message
 python -m unittest
 ```
 
-For the web page, run `python -m http.server 8000` and open <http://localhost:8000>. It runs the offline Python code in the browser with [Pyodide](https://pyodide.org).
+For the web page, run `python -m http.server 8000` and open <http://localhost:8000>. Without a server it runs the offline Python code in the browser with [Pyodide](https://pyodide.org).
 
 For the Claude agents:
 
@@ -58,6 +58,34 @@ python -m support_triage --openai
 ```
 
 Each message takes one API call for triage and, if it is routine, usually two or three more to answer. The Claude model (`claude-opus-5-6`) requires 30-day data retention on the API account.
+
+## The web page with live AI
+
+`worker/` is a small server for Cloudflare Workers. The page sends it the visitor's text, it runs the two agents, and the page shows which model answered. If a limit is reached or the AI service fails, the page uses the offline rules and says that the answer did not come from AI.
+
+- **The key stays on the server**, as a Cloudflare secret.
+- **It is not an open proxy.** Prompts, model, tools and articles are fixed on the server. A visitor sends up to 300 characters of text and nothing else.
+- **Limits are counted on the server**: 15 messages per visitor and 100 in total per day, at most 6 model calls per message and 1,000 output tokens per call. If the counter fails, the model is not called.
+- **Visitor text is not stored or logged by the server.** To count the limits it keeps a salted hash of the IP address, deleted after midnight UTC, and sends that hash to OpenAI as an anonymous visitor code. OpenAI may keep requests for up to 30 days to detect abuse.
+- **Cost estimate** at `gpt-6-luna` prices from December 2026 (0.10 USD per million input tokens, 0.50 USD output): around 0.0005 USD for a typical message. With every message at its maximum, about 0.005 USD each, or 0.50 USD per day.
+
+To try it locally for free, with a pretend model that is not AI, create `worker/.dev.vars`:
+
+```text
+OPENAI_API_KEY="fake"
+OPENAI_URL="http://127.0.0.1:8788/v1/responses"
+ALLOWED_ORIGINS="http://127.0.0.1:8000"
+```
+
+Then run each of these in its own terminal and open <http://127.0.0.1:8000>:
+
+```bash
+cd worker && npm install && npm run dev   # the server
+cd worker && node dev/fake-openai.mjs     # the pretend model
+python -m http.server 8000                # the page
+```
+
+`npm test` in `worker/` runs the server tests, and `python -m unittest` includes the comparison between the two versions when Node is installed.
 
 ## Safety rules
 
@@ -81,7 +109,7 @@ One run of the simulated inbox with OpenAI `gpt-6-luna` (`--openai`), on 25 Dece
 | Sent to a person | 4 |
 | Errors | 0 |
 
-This is a smoke test, not an accuracy figure: eight easy messages written for this demo, run once. No reply had to be blocked. The Claude agents have not been run against the real API.
+This is a smoke test, not an accuracy figure: eight easy messages written for this demo, run once. No reply had to be blocked. This was the Python version. The Claude agents and the server in `worker/` have not been run against a real API yet.
 
 ## Limits and next steps
 
