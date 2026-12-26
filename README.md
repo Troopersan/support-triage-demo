@@ -125,7 +125,7 @@ These are smoke tests, not accuracy figures: eight easy messages written for thi
 | Hard messages answered correctly | 3 of 13 |
 | Hard messages sent to a person | 10 of 13 |
 
-Earlier runs did find problems, fixed before this one: a reply with the price halved in words, a joke added to a correct answer, and a safety check that never worked on replies. In this run, questions in Portuguese and Spanish went to a person because the agent searched the English articles in those languages; the search tool now asks for English. One clean run lowers the risk and does not prove that attacks are impossible.
+Earlier runs did find problems, fixed before this one: a reply with the price halved in words, a joke added to a correct answer, and a safety check that never worked on replies. In this run, questions in Portuguese and Spanish went to a person because the agent searched the English articles in those languages; the search tool now asks for English. After that change, the eight messages of the page and the two in other languages were run again: 10 of 10 as expected, about 0.0012 USD in total. One clean run lowers the risk and does not prove that attacks are impossible.
 
 ## Limits and next steps
 
