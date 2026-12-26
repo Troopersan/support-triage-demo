@@ -10,6 +10,12 @@ URGENCIES = ("low", "normal", "high")
 
 MAX_REPLY = 400  # characters; the longest article has about 130
 
+# Ways to state a price or a discount without a digit. English only.
+PRICE_WORDS = re.compile(
+    r"\b(free|half|halved|discount|discounts|discounted|eleven|twelve|thirteen|fourteen|fifteen|"
+    r"sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|"
+    r"hundred)\b")
+
 REPLIED = "replied"
 HANDED_OFF = "handed_off"
 
@@ -68,6 +74,11 @@ def reply_problem(reply: str, article_ids: list[str], seen: dict) -> str | None:
     invented = sorted(set(re.findall(r"\d+", reply)) - known)
     if invented:
         return f"These numbers are not in the cited articles: {', '.join(invented)}."
+    cited = {word for i in article_ids for word in PRICE_WORDS.findall(seen[i].answer.lower())}
+    promised = sorted(set(PRICE_WORDS.findall(reply.lower())) - cited)
+    if promised:
+        return (f"These words are not in the cited articles: {', '.join(promised)}. "
+                "Write numbers as digits.")
     return None
 
 

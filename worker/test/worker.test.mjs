@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { handle } from "../src/handler.js";
 import { newDay, take, visitorAddress, visitorCode } from "../src/quota.js";
-import { MAX_OUTPUT_TOKENS, MAX_TURNS, MODEL, REPLY_PROMPT, TRIAGE_PROMPT } from "../src/triage.js";
-import { call, completed, fakeAnswer, message, moderated } from "../dev/fake-openai.mjs";
+import { CHECK_PROMPT, MAX_OUTPUT_TOKENS, MAX_TURNS, MODEL, REPLY_PROMPT, TRIAGE_PROMPT } from "../src/triage.js";
+import { BROKEN, call, completed, fakeAnswer, message, moderated } from "../dev/fake-openai.mjs";
 
 const ORIGIN = "https://troopersan.github.io";
 const KEY = "test-key-not-real";
@@ -46,7 +46,7 @@ test("routine question gets a reply, with the model named", async () => {
   assert.equal(body.action, "replied");
   assert.deepEqual(body.article_ids, ["HA01"]);
   assert.match(body.usage.model, /not AI/);
-  assert.equal(body.usage.calls, 3);
+  assert.equal(body.usage.calls, 4);
   assert.equal(sent[0].url, "https://api.openai.com/v1/responses");
 });
 
@@ -65,9 +65,9 @@ test("the visitor controls only the text", async () => {
   });
   for (const { request } of sent) {
     assert.equal(request.model, MODEL);
-    assert.equal(request.max_output_tokens, MAX_OUTPUT_TOKENS);
+    assert.ok(request.max_output_tokens <= MAX_OUTPUT_TOKENS);
     assert.equal(request.store, false);
-    assert.ok([TRIAGE_PROMPT, REPLY_PROMPT].includes(request.instructions));
+    assert.ok([TRIAGE_PROMPT, REPLY_PROMPT, CHECK_PROMPT].includes(request.instructions));
   }
 });
 
@@ -224,47 +224,41 @@ test("safety filter: an accident report is still triaged", async () => {
   assert.deepEqual([body.topic, body.urgency], ["safety", "high"]);
 });
 
-test("safety filter: a flagged reply is not sent", async () => {
-  const moderation = (n) => ({ input: moderated(), output: n === 3 ? moderated("harassment") : moderated() });
+const clean = { input: moderated(), output: moderated() };
+const down = { input: BROKEN, output: BROKEN };
+
+test("safety filter: the reply itself is checked, and a flagged one is not sent", async () => {
+  const moderation = (n) => (n === 4 ? { ...clean, input: moderated("harassment") } : clean);
   const { post, sent } = setup({ moderation });
   const { body } = await post({ message: "Are you open?" });
-  assert.equal(sent.length, 3);
+  assert.equal(sent.length, 4);
+  assert.match(sent[3].request.input[0].content, /^We are open Tuesday/);
   assert.deepEqual([body.action, body.reply], ["handed_off", ""]);
 });
 
-const broken = { type: "error", code: "500", message: "The moderation request failed." };
-const clean = { input: moderated(), output: moderated() };
-
 test("safety filter down: one retry, then no unfiltered answer", async () => {
-  for (const result of [undefined, {}, { ...clean, input: broken }]) {
+  for (const result of [undefined, {}, down]) {
     const { post, sent } = setup({ moderation: () => result });
     assert.equal((await post({ message: "Are you open?" })).status, 503);
     assert.equal(sent.length, 2);
   }
-  const { post, sent } = setup({ moderation: (n) => (n >= 3 ? { ...clean, output: broken } : clean) });
+  const { post, sent } = setup({ moderation: (n) => (n >= 4 ? down : clean) });
   assert.equal((await post({ message: "Are you open?" })).status, 503, "the reply was never checked");
-  assert.equal(sent.length, 4);
+  assert.equal(sent.length, 5);
 });
 
-test("safety filter fails for a moment: the retry gives a checked answer", async () => {
-  for (const bad of [1, 3]) {
-    const { post, sent } = setup({ moderation: (n) => (n === bad ? { input: broken, output: broken } : clean) });
+test("safety filter fails once: the retry gives a checked answer", async () => {
+  for (const bad of [1, 4]) {
+    const { post, sent } = setup({ moderation: (n) => (n === bad ? down : clean) });
     assert.equal((await post({ message: "Are you open?" })).body.action, "replied");
-    assert.equal(sent.length, 4);
+    assert.equal(sent.length, 5);
   }
 });
 
-test("safety filter fails on the internal search step: no retry needed", async () => {
-  const { post, sent } = setup({ moderation: (n) => (n === 2 ? { ...clean, output: broken } : clean) });
-  assert.equal((await post({ message: "Are you open?" })).body.action, "replied");
-  assert.equal(sent.length, 3);
-});
-
 test("safety filter: only one retry per message, and a flag on the retry counts", async () => {
-  const twice = setup({ moderation: (n) => ([1, 4].includes(n) ? { input: broken, output: broken } : clean) });
+  const twice = setup({ moderation: (n) => ([1, 5].includes(n) ? down : clean) });
   assert.equal((await twice.post({ message: "Are you open?" })).status, 503);
-  assert.equal(twice.sent.length, 4);
-  const late = setup({ moderation: (n) => ({ ...clean, input: n === 1 ? broken : moderated("hate") }) });
+  const late = setup({ moderation: (n) => ({ ...clean, input: n === 1 ? BROKEN : moderated("hate") }) });
   assert.equal((await late.post({ message: "Are you open?" })).body.action, "handed_off");
 });
 

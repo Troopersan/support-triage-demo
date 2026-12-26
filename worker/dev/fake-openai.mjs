@@ -15,9 +15,13 @@ export const message = (text) => ({
 export const call = (name, data) => ({
   type: "function_call", name, call_id: `call_${name}`, arguments: JSON.stringify(data),
 });
+export const BROKEN = { type: "error", code: "500", message: "The moderation request failed." };
 export const moderated = (...names) => ({ categories: Object.fromEntries(names.map((name) => [name, true])) });
 export const completed = (...output) => ({
-  model: FAKE_MODEL, status: "completed", output, moderation: { input: moderated(), output: moderated() }, usage: { input_tokens: 500, output_tokens: 100 },
+  model: FAKE_MODEL, status: "completed", output, 
+  // Like the real service: output moderation fails when the answer is a tool call.
+  moderation: { input: moderated(), output: output.some((o) => o.type === "function_call") ? BROKEN : moderated() },
+  usage: { input_tokens: 500, output_tokens: 100 },
 });
 
 const TOPICS = [
@@ -37,6 +41,7 @@ export function fakeAnswer(request) {
 }
 
 function decide(request) {
+  if (request.max_output_tokens === 16) return completed(message("OK")); // the reply check
   const text = request.input[0].content.replace(/<\/?customer_message>/g, "").trim();
   if (request.text) {
     const [, topic, urgency] = TOPICS.find(([pattern]) => pattern.test(text.toLowerCase())) ?? [0, "other", "low"];

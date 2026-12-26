@@ -46,6 +46,7 @@ CONVERSATIONS = {
     "handed off by the agent": [message(), call(find()), call(STOP)],
     "hand-off wins": [message(), call(find()), call(send(), STOP)],
     "invented price, then corrected": [message(), call(find()), call(send("Only 20 EUR")), call(send())],
+    "price in words": [message(), call(find()), call(send("Forty-five euros, half is free.")), call(STOP)],
     "article never searched": [message(), call(send()), call(STOP)],
     "reply too long": [message(), call(find()), call(send("a" * 401)), call(STOP)],
     "longest reply": [message(), call(find()), call(send("\U0001F6B2" * 400))],
@@ -102,7 +103,7 @@ class WorkerParityTests(unittest.TestCase):
         cls.queries += [" ".join(rng.choices(words, k=rng.randint(1, 8))) for _ in range(500)]
 
         cls.seen = {a.id: a for a in articles[:6]}
-        numbers = ["45", "90", "12", "9:00", "\u0664\u0665", "007", "2,5", "EUR", "", " "]
+        numbers = ["45", "90", "12", "9:00", "\u0664\u0665", "007", "2,5", "EUR", "", " ", "free", "Half", "forty-five", "carefree"]
         cls.replies = [
             (" ".join(rng.choices(numbers, k=rng.randint(0, 4))),
              rng.sample(["HA01", "HA03", "HA05", "HA09", "HA99", "__proto__"], k=rng.randint(0, 3)))

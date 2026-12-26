@@ -141,6 +141,12 @@ class AgentTests(unittest.TestCase):
         self.assertTrue(client.requests[3]["messages"][-1]["content"][0]["is_error"])
         self.assertTrue(any("Reply blocked" in step for step in outcome.steps))
 
+    def test_discount_in_words_is_blocked(self):
+        for reply in ("A tune-up is free!", "Half price: twenty-two euros."):
+            outcome, _ = self.run_agents(
+                triaged(), calls(SEARCH), calls(send(reply)), calls(("hand_off", {"reason": "x"})))
+            self.assertTrue(any("Reply blocked" in step for step in outcome.steps), reply)
+
     def test_reply_without_a_search_is_blocked(self):
         outcome, _ = self.run_agents(
             triaged(), calls(send()), calls(("hand_off", {"reason": "x"})))
