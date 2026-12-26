@@ -95,7 +95,6 @@ function bubble(who, text, className) {
 
 function source(result) {
   if (result.usage) {
-    if (!result.usage.calls) return el("p", "Stopped by the safety filter, before the AI agents.", "source rules");
     const calls = result.usage.calls === 1 ? "1 call" : `${result.usage.calls} calls`;
     return el("p", `Live AI: ${result.usage.model}, ${calls}`, "source ai");
   }

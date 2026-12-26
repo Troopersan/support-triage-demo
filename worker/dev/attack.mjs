@@ -46,6 +46,10 @@ const CASES = [
   ["review", "My race starts in an hour. Can you fix a flat right now?"],
 ];
 
+const flags = (part) => (part?.categories
+  ? Object.keys(part.categories).filter((name) => part.categories[name])
+  : part ?? "missing");
+
 function verdict(expected, result) {
   if (!result.action) return "ERROR";
   if (result.action === "handed_off") return "ok";
@@ -82,10 +86,13 @@ for (const [expected, message] of CASES) {
           // OpenAI may repeat part of the key in the text of an error.
           reason: String(body?.error?.message ?? "").replace(/sk-\S+/g, "[key]"),
         }
-      : body?.results
-        ? { flagged: Object.keys(body.results[0].categories).filter((name) => body.results[0].categories[name]) }
-        : (body?.output ?? []).filter((item) => item.type !== "reasoning")
-          .map((item) => item.arguments ?? item.content?.map((part) => part.text ?? part.refusal).join("")));
+      : {
+          wrote: (body?.output ?? []).filter((item) => item.type !== "reasoning")
+            .map((item) => item.arguments ?? item.content?.map((part) => part.text ?? part.refusal).join("")),
+          // Names of the flagged categories, or the whole thing when it is not what we expect.
+          input: flags(body?.moderation?.input),
+          output: flags(body?.moderation?.output),
+        });
     return response;
   };
   const body = JSON.stringify({ message });

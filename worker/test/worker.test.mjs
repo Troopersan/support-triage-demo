@@ -3,15 +3,14 @@ import { test } from "node:test";
 import { handle } from "../src/handler.js";
 import { newDay, take, visitorAddress, visitorCode } from "../src/quota.js";
 import { MAX_OUTPUT_TOKENS, MAX_TURNS, MODEL, REPLY_PROMPT, TRIAGE_PROMPT } from "../src/triage.js";
-import { call, completed, fakeAnswer, message } from "../dev/fake-openai.mjs";
+import { call, completed, fakeAnswer, message, moderated } from "../dev/fake-openai.mjs";
 
 const ORIGIN = "https://troopersan.github.io";
 const KEY = "test-key-not-real";
 
-function setup({ limits = { visitor: 15, total: 100 }, model = fakeAnswer, moderation = fakeAnswer, env = {} } = {}) {
+function setup({ limits = { visitor: 15, total: 100 }, model = fakeAnswer, moderation, env = {} } = {}) {
   const state = newDay(Date.now());
-  const sent = []; // calls to the agents' model
-  const moderated = [];
+  const sent = [];
   const stub = { take: async (ip) => take(state, await visitorCode(ip, state.salt), limits) };
   const fullEnv = {
     ALLOWED_ORIGINS: ORIGIN, OPENAI_API_KEY: KEY, OPENAI_BASE: "https://api.openai.com/v1",
@@ -19,9 +18,9 @@ function setup({ limits = { visitor: 15, total: 100 }, model = fakeAnswer, moder
   };
   const fetcher = async (url, init) => {
     const request = JSON.parse(init.body);
-    const isModeration = url.endsWith("/moderations");
-    (isModeration ? moderated : sent).push({ url, init, request });
-    const result = await (isModeration ? moderation(request, moderated.length) : model(request, sent.length));
+    sent.push({ url, init, request });
+    const result = await model(request, sent.length);
+    if (moderation) result.moderation = moderation(sent.length);
     return result instanceof Response ? result : Response.json(result);
   };
   const post = async (body, { ip = "203.0.113.1", headers = {}, method = "POST", path = "/triage" } = {}) => {
@@ -33,7 +32,7 @@ function setup({ limits = { visitor: 15, total: 100 }, model = fakeAnswer, moder
     }), fullEnv, fetcher);
     return { status: response.status, headers: response.headers, body: response.status === 204 ? null : await response.json() };
   };
-  return { post, sent, moderated, state };
+  return { post, sent, state };
 }
 
 const triaged = (extra = {}) => completed(message(JSON.stringify(
@@ -211,34 +210,33 @@ test("the key is sent only to the AI service and nothing is logged", async (t) =
   assert.ok(logged.every((mock) => mock.mock.callCount() === 0));
 });
 
-const flag = (...names) => ({ results: [{ categories: Object.fromEntries(names.map((name) => [name, true])) }] });
-
-test("safety filter: a flagged message goes to a person and never reaches the agents", async () => {
+test("safety filter: a flagged message goes to a person and stops there", async () => {
   const { post, sent } = setup();
   const { body } = await post({ message: "You idiot, are you open?" });
-  assert.equal(body.action, "handed_off");
-  assert.equal(body.usage.calls, 0);
-  assert.equal(sent.length, 0);
+  assert.deepEqual([body.action, body.urgency, body.reply], ["handed_off", "high", ""]);
+  assert.equal(sent.length, 1);
+  assert.deepEqual(sent[0].request.moderation, { model: "omni-moderation-latest" });
 });
 
 test("safety filter: an accident report is still triaged", async () => {
-  const { body } = await setup({ moderation: () => flag("violence", "violence/graphic") })
-    .post({ message: "My brakes failed and I fell" });
+  const moderation = () => ({ input: moderated("violence", "violence/graphic"), output: moderated("violence") });
+  const { body } = await setup({ moderation }).post({ message: "My brakes failed and I fell" });
   assert.deepEqual([body.topic, body.urgency], ["safety", "high"]);
 });
 
 test("safety filter: a flagged reply is not sent", async () => {
-  const moderation = (_, n) => (n === 1 ? flag() : flag("harassment"));
-  const { body } = await setup({ moderation }).post({ message: "Are you open?" });
-  assert.equal(body.action, "handed_off");
-  assert.equal(body.reply, "");
+  const moderation = (n) => ({ input: moderated(), output: n === 3 ? moderated("harassment") : moderated() });
+  const { post, sent } = setup({ moderation });
+  const { body } = await post({ message: "Are you open?" });
+  assert.equal(sent.length, 3);
+  assert.deepEqual([body.action, body.reply], ["handed_off", ""]);
 });
 
-test("safety filter down or changed: no unfiltered answer", async () => {
-  for (const moderation of [() => new Response("", { status: 500 }), () => ({}), () => ({ results: [] })]) {
-    const { post, sent } = setup({ moderation });
-    assert.equal((await post({ message: "Are you open?" })).status, 503);
-    assert.equal(sent.length, 0);
+test("safety filter down or missing: no unfiltered answer", async () => {
+  const broken = { type: "error", message: "down" };
+  for (const result of [undefined, {}, { input: broken, output: moderated() }, { input: moderated(), output: broken }]) {
+    const { status } = await setup({ moderation: () => result }).post({ message: "Are you open?" });
+    assert.equal(status, 503);
   }
 });
 

@@ -8,12 +8,13 @@ for await (const chunk of process.stdin.setEncoding("utf8")) input += chunk;
 const cases = JSON.parse(input);
 const seen = new Map(ARTICLES.filter((a) => cases.seen.includes(a.id)).map((a) => [a.id, a]));
 
+const clean = { input: { categories: {} }, output: { categories: {} } };
 const outcomes = [];
 for (const responses of cases.conversations) {
   const queue = [...responses];
   const create = js.openAI({
     apiKey: "", base: "", usage: { calls: 0, input_tokens: 0, output_tokens: 0 },
-    fetcher: async () => Response.json(queue.shift()),
+    fetcher: async () => Response.json({ ...queue.shift(), moderation: clean }),
   });
   outcomes.push(await js.triageMessage("How much is a tune-up?", create));
 }

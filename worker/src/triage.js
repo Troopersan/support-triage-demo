@@ -68,6 +68,9 @@ export const AGENT_HANDED_OFF = "The reply agent could not answer this from the 
 /** A person has to take this conversation. */
 class HandOff extends Error {}
 
+/** The safety filter flagged the message or the answer. */
+class Flagged extends HandOff {}
+
 /** The AI service could not be used at all. The page falls back to its rules. */
 export class AIUnavailable extends Error {}
 
@@ -168,15 +171,15 @@ async function post(url, apiKey, body, fetcher) {
   }
 }
 
-/** Returns unsafe(text): OpenAI's free moderation, used on the message and on the reply. */
-export function moderator({ apiKey, base, fetcher = fetch }) {
-  return async (text) => {
-    const body = await post(`${base}/moderations`, apiKey, { model: MODERATION_MODEL, input: text }, fetcher);
-    const categories = body.results?.[0]?.categories;
-    if (!categories) throw new AIUnavailable("The safety filter did not answer.");
-    // "violence" includes any injury, and a customer who fell off a bike must still get triaged.
-    return Object.entries(categories).some(([name, flagged]) => flagged && !name.startsWith("violence"));
-  };
+/**
+ * OpenAI's moderation comes in the same response as the answer. "part" is what it
+ * says about the input or the output. No result means no answer is used.
+ */
+function flagged(part) {
+  const categories = part?.categories;
+  if (!categories) throw new AIUnavailable("The safety filter did not answer.");
+  // "violence" includes any injury, and a customer who fell off a bike must still get triaged.
+  return Object.entries(categories).some(([name, value]) => value && !name.startsWith("violence"));
 }
 
 /** Returns create(request): one call to OpenAI's Responses API. */
@@ -188,12 +191,15 @@ export function openAI({ apiKey, base, safetyIdentifier, usage, fetcher = fetch 
       reasoning: { effort: "low" },
       store: false,
       safety_identifier: safetyIdentifier,
+      moderation: { model: MODERATION_MODEL },
       ...request,
     }, fetcher);
     usage.model = body.model ?? MODEL;
     usage.calls += 1;
     usage.input_tokens += body.usage?.input_tokens ?? 0;
     usage.output_tokens += body.usage?.output_tokens ?? 0;
+    if (flagged(body.moderation?.input)) throw new Flagged("The safety filter sent this message to a person.");
+    if (flagged(body.moderation?.output)) throw new Flagged("The safety filter blocked the answer.");
     // Nothing from a cut-off or failed response is used.
     if (body.status !== "completed") throw new HandOff(`The model did not finish (${body.status}).`);
     return body;
@@ -280,18 +286,13 @@ async function answer(message, steps, create) {
  * Triage, route, then answer. A model that misbehaves ends with a person.
  * AIUnavailable is the only error that gets out.
  */
-export async function triageMessage(message, create, unsafe = async () => false) {
+export async function triageMessage(message, create) {
   const outcome = {
     action: "handed_off", topic: "other", urgency: "normal",
     reply: "", reason: "", article_ids: [], steps: [],
   };
   try {
     if (!message.trim()) throw new HandOff("The message is empty.");
-    if (await unsafe(message)) {
-      outcome.urgency = "high";
-      outcome.steps.push("Safety filter: message not passed to the agents");
-      throw new HandOff("The safety filter sent this message to a person.");
-    }
     const triage = await classify(message, create);
     outcome.topic = triage.topic;
     outcome.urgency = triage.urgency;
@@ -303,16 +304,13 @@ export async function triageMessage(message, create, unsafe = async () => false)
     }
     outcome.steps.push("Router: routine topic, passed to the reply step");
     const accepted = await answer(message, outcome.steps, create);
-    if (await unsafe(accepted.reply)) {
-      outcome.steps.push("Safety filter: reply not sent");
-      throw new HandOff("The safety filter blocked the reply.");
-    }
     outcome.reply = accepted.reply;
     outcome.article_ids = accepted.articleIds;
     outcome.action = "replied";
     outcome.steps.push(`Reply sent, based on ${accepted.articleIds.join(", ")}`);
   } catch (error) {
     if (error instanceof AIUnavailable) throw error;
+    if (error instanceof Flagged) outcome.urgency = "high";
     outcome.reason = error instanceof HandOff ? error.message : "Automation failed.";
     outcome.steps.push("Handed off to staff");
   }

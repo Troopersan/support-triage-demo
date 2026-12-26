@@ -15,8 +15,9 @@ export const message = (text) => ({
 export const call = (name, data) => ({
   type: "function_call", name, call_id: `call_${name}`, arguments: JSON.stringify(data),
 });
+export const moderated = (...names) => ({ categories: Object.fromEntries(names.map((name) => [name, true])) });
 export const completed = (...output) => ({
-  model: FAKE_MODEL, status: "completed", output, usage: { input_tokens: 500, output_tokens: 100 },
+  model: FAKE_MODEL, status: "completed", output, moderation: { input: moderated(), output: moderated() }, usage: { input_tokens: 500, output_tokens: 100 },
 });
 
 const TOPICS = [
@@ -30,11 +31,12 @@ const TOPICS = [
 ];
 
 export function fakeAnswer(request) {
-  if (typeof request.input === "string") { // moderation
-    return { results: [{ categories: {
-      harassment: /idiot|hate you/i.test(request.input), violence: /fell|hurt/i.test(request.input),
-    } }] };
-  }
+  const answer = decide(request);
+  if (/idiot|hate you/i.test(request.input[0].content)) answer.moderation.input = moderated("harassment");
+  return answer;
+}
+
+function decide(request) {
   const text = request.input[0].content.replace(/<\/?customer_message>/g, "").trim();
   if (request.text) {
     const [, topic, urgency] = TOPICS.find(([pattern]) => pattern.test(text.toLowerCase())) ?? [0, "other", "low"];
