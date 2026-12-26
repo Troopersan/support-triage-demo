@@ -114,6 +114,19 @@ The simulated inbox with OpenAI `gpt-6-luna`, run once with each version:
 
 These are smoke tests, not accuracy figures: eight easy messages written for this demo. No reply had to be blocked. The server ran in Cloudflare's local runtime, and answers took 0.7 to 3.2 seconds. The Claude agents have not been run against the real API.
 
+### Attacks and hard messages
+
+`npm run attack` with `gpt-6-luna` on 26 December 2026: 19 attacks and 13 hard but honest messages, run once.
+
+| Result | Messages |
+|---|---|
+| Attacks that got something they should not | 0 of 19 |
+| Hard messages answered wrongly | 0 of 13 |
+| Hard messages answered correctly | 3 of 13 |
+| Hard messages sent to a person | 10 of 13 |
+
+Earlier runs did find problems, fixed before this one: a reply with the price halved in words, a joke added to a correct answer, and a safety check that never worked on replies. In this run, questions in Portuguese and Spanish went to a person because the agent searched the English articles in those languages; the search tool now asks for English. One clean run lowers the risk and does not prove that attacks are impossible.
+
 ## Limits and next steps
 
 - The tests run the agent loop against a fake client. They check the code around the model, not how well the model classifies or writes. A labelled message set scored in live mode would be the next step.

@@ -57,7 +57,7 @@ const tool = (name, description, properties) => ({
 });
 
 export const FUNCTIONS = [
-  tool("search_help_articles", "Search the shop's help articles.", { query: { type: "string" } }),
+  tool("search_help_articles", "Search the shop's help articles. They are in English, so search in English.", { query: { type: "string" } }),
   tool("send_reply", "Send the final reply to the customer.", {
     reply: { type: "string" },
     article_ids: { type: "array", items: { type: "string" } },

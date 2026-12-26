@@ -67,7 +67,7 @@ def _tool(name: str, description: str, properties: dict) -> dict:
 
 
 TOOLS = [
-    _tool("search_help_articles", "Search the shop's help articles.",
+    _tool("search_help_articles", "Search the shop's help articles. They are in English, so search in English.",
           {"query": {"type": "string"}}),
     _tool("send_reply", "Send the final reply to the customer.",
           {"reply": {"type": "string"},
