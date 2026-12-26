@@ -6,7 +6,7 @@ A small demo of support triage. A customer message arrives, it gets a topic and 
 
 **[Try it in your browser](https://troopersan.github.io/support-triage-demo/)** (rule-based mode, nothing to install).
 
-![The demo page: pick a customer message and see whether it is answered automatically or sent to a person](docs/screenshot.png)
+![The demo page: pick a customer message and see whether it is answered automatically or sent to a person](docs/screenshot-ai.jpg)
 
 ```mermaid
 flowchart LR
@@ -67,7 +67,7 @@ Each message takes one API call for triage and, if it is routine, usually two or
 - **It is not an open proxy.** Prompts, model, tools and articles are fixed on the server. A visitor sends up to 300 characters of text and nothing else.
 - **Limits are counted on the server**: 15 messages per visitor and 100 in total per day, at most 6 model calls per message and 1,000 output tokens per call. If the counter fails, the model is not called.
 - **Visitor text is not stored or logged by the server.** To count the limits it keeps a salted hash of the IP address, deleted after midnight UTC, and sends that hash to OpenAI as an anonymous visitor code. OpenAI may keep requests for up to 30 days to detect abuse.
-- **Cost estimate** at `gpt-6-luna` prices from December 2026 (0.10 USD per million input tokens, 0.50 USD output): around 0.0005 USD for a typical message. With every message at its maximum, about 0.005 USD each, or 0.50 USD per day.
+- **Cost** at `gpt-6-luna` prices from December 2026 (0.10 USD per million input tokens, 0.50 USD output): the live test below used 4,741 input and 606 output tokens for eight messages, about 0.0008 USD in total. With every message at its maximum, it would be about 0.005 USD each, or 0.50 USD per day.
 
 To try it locally for free, with a pretend model that is not AI, create `worker/.dev.vars`:
 
@@ -100,16 +100,16 @@ These are enforced in code, not only asked for in a prompt:
 
 ## Live test
 
-One run of the simulated inbox with OpenAI `gpt-6-luna` (`--openai`), on 25 December 2026:
+The simulated inbox with OpenAI `gpt-6-luna`, run once with each version:
 
-| Measure | Result |
-|---|---|
-| Messages sent to the expected destination | 8 of 8 |
-| Answered automatically | 4 (their facts matched the cited articles, checked by hand) |
-| Sent to a person | 4 |
-| Errors | 0 |
+| Measure | Python, 25 December 2026 | Web page and server, 26 December 2026 |
+|---|---|---|
+| Messages sent to the expected destination | 8 of 8 | 8 of 8 |
+| Answered automatically, facts checked by hand | 4 | 4 |
+| Sent to a person | 4 | 4 |
+| Errors | 0 | 0 |
 
-This is a smoke test, not an accuracy figure: eight easy messages written for this demo, run once. No reply had to be blocked. This was the Python version. The Claude agents and the server in `worker/` have not been run against a real API yet.
+These are smoke tests, not accuracy figures: eight easy messages written for this demo. No reply had to be blocked. The server ran in Cloudflare's local runtime, and answers took 0.7 to 3.2 seconds. The Claude agents have not been run against the real API.
 
 ## Limits and next steps
 
