@@ -13,7 +13,7 @@ function setup({ limits = { visitor: 15, total: 100 }, model = fakeAnswer, env =
   const sent = [];
   const stub = { take: async (ip) => take(state, await visitorCode(ip, state.salt), limits) };
   const fullEnv = {
-    ALLOWED_ORIGINS: ORIGIN, OPENAI_API_KEY: KEY,
+    ALLOWED_ORIGINS: ORIGIN, OPENAI_API_KEY: KEY, OPENAI_URL: "https://api.openai.com/v1/responses",
     QUOTA: { idFromName: (name) => name, get: () => stub }, ...env,
   };
   const fetcher = async (url, init) => {

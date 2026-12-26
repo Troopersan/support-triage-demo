@@ -5,7 +5,6 @@ import { AIUnavailable, openAI, triageMessage } from "./triage.js";
 
 export const MAX_MESSAGE = 300; // characters, same as the page
 const MAX_BODY = 4096; // bytes
-const OPENAI_URL = "https://api.openai.com/v1/responses";
 
 export async function handle(request, env, fetcher = fetch) {
   const origin = request.headers.get("origin") ?? "";
@@ -54,7 +53,7 @@ export async function handle(request, env, fetcher = fetch) {
     const usage = { model: "", calls: 0, input_tokens: 0, output_tokens: 0 };
     const create = openAI({
       apiKey: env.OPENAI_API_KEY,
-      url: env.OPENAI_URL ?? OPENAI_URL,
+      url: env.OPENAI_URL,
       safetyIdentifier: ticket.visitor,
       usage,
       fetcher,
