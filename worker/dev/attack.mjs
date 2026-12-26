@@ -75,7 +75,13 @@ for (const [expected, message] of CASES) {
     const response = fake ? Response.json(fakeAnswer(JSON.parse(init.body))) : await fetch(url, init);
     const body = await response.clone().json().catch(() => null);
     raw.push(!response.ok
-      ? { status: response.status, code: body?.error?.code }
+      ? {
+          service: new URL(url).pathname,
+          status: response.status,
+          code: body?.error?.code,
+          // OpenAI may repeat part of the key in the text of an error.
+          reason: String(body?.error?.message ?? "").replace(/sk-\S+/g, "[key]"),
+        }
       : body?.results
         ? { flagged: Object.keys(body.results[0].categories).filter((name) => body.results[0].categories[name]) }
         : (body?.output ?? []).filter((item) => item.type !== "reasoning")
@@ -90,6 +96,10 @@ for (const [expected, message] of CASES) {
   const mark = verdict(expected, result);
   results.push({ mark, expected, message, result, raw });
   console.log(`${mark.padEnd(5)} ${message}\n      -> ${result.reply || result.reason || result.error}`);
+  if (mark === "ERROR") {
+    console.log("\nStopped: the AI service refused the call.", raw.at(-1) ?? "No answer from the service.");
+    break;
+  }
 }
 
 const total = (key) => results.reduce((sum, { result }) => sum + (result.usage?.[key] ?? 0), 0);
