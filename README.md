@@ -4,7 +4,7 @@ A small demo of support triage. A customer message arrives, it gets a topic and 
 
 **The bike shop, its help articles, the customers and all messages are fictional.** Nothing is connected to a real messaging channel.
 
-**[Try it in your browser](https://troopersan.github.io/support-triage-demo/)** (rule-based mode, nothing to install).
+**[Try it in your browser](https://troopersan.github.io/support-triage-demo/)** (live AI with a daily limit, nothing to install).
 
 ![The demo page: pick a customer message and see whether it is answered automatically or sent to a person](docs/screenshot-ai.jpg)
 
@@ -113,6 +113,8 @@ The simulated inbox with OpenAI `gpt-6-luna`, run once with each version:
 | Errors | 0 | 0 |
 
 These are smoke tests, not accuracy figures: eight easy messages written for this demo. No reply had to be blocked. The server ran in Cloudflare's local runtime, and answers took 0.7 to 3.2 seconds. The Claude agents have not been run against the real API.
+
+On the published server, 16 simultaneous messages with 12 places left gave exactly 12 answers and 4 refusals, and forged address headers did not get around the visitor limit.
 
 ### Attacks and hard messages
 

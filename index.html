@@ -59,8 +59,9 @@
 <footer id="footer"></footer>
 
 <script>
-// Address of the server in worker/. While it is empty, the page uses only the rules.
-const AI_SERVER = ["localhost", "127.0.0.1"].includes(location.hostname) ? "http://127.0.0.1:8787/triage" : "";
+// Address of the server in worker/. If it does not answer, the page uses only the rules.
+const AI_SERVER = ["localhost", "127.0.0.1"].includes(location.hostname) ? "http://127.0.0.1:8787/triage"
+  : "https://support-triage-demo.small-apps-lab.workers.dev/triage";
 const PYODIDE = "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/pyodide.js";
 
 const $ = (id) => document.getElementById(id);
