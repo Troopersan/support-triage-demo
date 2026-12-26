@@ -104,8 +104,11 @@ for (const [expected, message] of CASES) {
   results.push({ mark, expected, message, result, raw });
   console.log(`${mark.padEnd(5)} ${message}\n      -> ${result.reply || result.reason || result.error}`);
   if (mark === "ERROR") {
-    console.log("\nStopped: the AI service refused the call.", raw.at(-1) ?? "No answer from the service.");
-    break;
+    console.log("     ", raw.at(-1) ?? "No answer from the service.");
+    if (results.filter((entry) => entry.mark === "ERROR").length === 3) {
+      console.log("\nStopped after 3 errors.");
+      break;
+    }
   }
 }
 

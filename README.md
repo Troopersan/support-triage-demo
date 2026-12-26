@@ -65,8 +65,8 @@ Each message takes one API call for triage and, if it is routine, usually two or
 
 - **The key stays on the server**, as a Cloudflare secret.
 - **It is not an open proxy.** Prompts, model, tools and articles are fixed on the server. A visitor sends up to 300 characters of text and nothing else.
-- **Limits are counted on the server**: 15 messages per visitor and 100 in total per day, at most 6 model calls per message and 1,000 output tokens per call. If the counter fails, the model is not called.
-- **Safety filter.** Every model call also asks for OpenAI's moderation of the message and of the answer. If either is flagged, the answer is thrown away and the message goes to a person. Mentions of violence or injury alone do not count, so accident reports are still triaged. If the moderation result is missing, no AI answer is shown.
+- **Limits are counted on the server**: 15 messages per visitor and 100 in total per day, at most 7 model calls per message and 1,000 output tokens per call. If the counter fails, the model is not called.
+- **Safety filter.** Every model call also asks for OpenAI's moderation of the message and of the answer. If either is flagged, the answer is thrown away and the message goes to a person. Mentions of violence or injury alone do not count, so accident reports are still triaged. If moderation fails, the call is repeated once, and an unchecked reply is never shown.
 - **The model's own words are shown only as a checked reply.** When an agent hands off, the page shows a fixed sentence.
 - **Visitor text is not stored or logged by the server.** To count the limits it keeps a salted hash of the IP address, deleted after midnight UTC, and sends that hash to OpenAI as an anonymous visitor code. OpenAI may keep requests for up to 30 days to detect abuse.
 - **Cost** at `gpt-6-luna` prices from December 2026 (0.10 USD per million input tokens, 0.50 USD output): the live test below used 4,741 input and 606 output tokens for eight messages, about 0.0008 USD in total. With every message at its maximum, it would be about 0.005 USD each, or 0.50 USD per day.

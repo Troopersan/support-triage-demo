@@ -173,18 +173,29 @@ async function post(url, apiKey, body, fetcher) {
 
 /**
  * OpenAI's moderation comes in the same response as the answer. "part" is what it
- * says about the input or the output. No result means no answer is used.
+ * says about the input or the output: true, false, or null when it did not answer.
  */
 function flagged(part) {
-  const categories = part?.categories;
-  if (!categories) throw new AIUnavailable("The safety filter did not answer.");
+  if (!part?.categories) return null;
   // "violence" includes any injury, and a customer who fell off a bike must still get triaged.
-  return Object.entries(categories).some(([name, value]) => value && !name.startsWith("violence"));
+  return Object.entries(part.categories).some(([name, value]) => value && !name.startsWith("violence"));
 }
 
-/** Returns create(request): one call to OpenAI's Responses API. */
+/**
+ * The visitor's message has to be checked before anything else happens, and a reply
+ * before it is sent. Steps in between never reach the visitor and may go unchecked.
+ */
+function uncheckedText(request, body) {
+  const isTriage = Boolean(request.text);
+  const isReply = body.output?.some((item) => item.type === "function_call" && item.name === "send_reply");
+  return (isTriage && flagged(body.moderation?.input) === null)
+    || (isReply && flagged(body.moderation?.output) === null);
+}
+
+/** Returns create(request): one call to OpenAI's Responses API, with one retry per message. */
 export function openAI({ apiKey, base, safetyIdentifier, usage, fetcher = fetch }) {
-  return async (request) => {
+  let retries = 1; // only for a moderation result that did not come
+  const send = async (request) => {
     const body = await post(`${base}/responses`, apiKey, {
       model: MODEL,
       max_output_tokens: MAX_OUTPUT_TOKENS,
@@ -200,6 +211,15 @@ export function openAI({ apiKey, base, safetyIdentifier, usage, fetcher = fetch 
     usage.output_tokens += body.usage?.output_tokens ?? 0;
     if (flagged(body.moderation?.input)) throw new Flagged("The safety filter sent this message to a person.");
     if (flagged(body.moderation?.output)) throw new Flagged("The safety filter blocked the answer.");
+    return body;
+  };
+  return async (request) => {
+    let body = await send(request);
+    if (uncheckedText(request, body) && retries > 0) {
+      retries -= 1;
+      body = await send(request);
+    }
+    if (uncheckedText(request, body)) throw new AIUnavailable("The safety filter did not answer.");
     // Nothing from a cut-off or failed response is used.
     if (body.status !== "completed") throw new HandOff(`The model did not finish (${body.status}).`);
     return body;

@@ -232,12 +232,40 @@ test("safety filter: a flagged reply is not sent", async () => {
   assert.deepEqual([body.action, body.reply], ["handed_off", ""]);
 });
 
-test("safety filter down or missing: no unfiltered answer", async () => {
-  const broken = { type: "error", message: "down" };
-  for (const result of [undefined, {}, { input: broken, output: moderated() }, { input: moderated(), output: broken }]) {
-    const { status } = await setup({ moderation: () => result }).post({ message: "Are you open?" });
-    assert.equal(status, 503);
+const broken = { type: "error", code: "500", message: "The moderation request failed." };
+const clean = { input: moderated(), output: moderated() };
+
+test("safety filter down: one retry, then no unfiltered answer", async () => {
+  for (const result of [undefined, {}, { ...clean, input: broken }]) {
+    const { post, sent } = setup({ moderation: () => result });
+    assert.equal((await post({ message: "Are you open?" })).status, 503);
+    assert.equal(sent.length, 2);
   }
+  const { post, sent } = setup({ moderation: (n) => (n >= 3 ? { ...clean, output: broken } : clean) });
+  assert.equal((await post({ message: "Are you open?" })).status, 503, "the reply was never checked");
+  assert.equal(sent.length, 4);
+});
+
+test("safety filter fails for a moment: the retry gives a checked answer", async () => {
+  for (const bad of [1, 3]) {
+    const { post, sent } = setup({ moderation: (n) => (n === bad ? { input: broken, output: broken } : clean) });
+    assert.equal((await post({ message: "Are you open?" })).body.action, "replied");
+    assert.equal(sent.length, 4);
+  }
+});
+
+test("safety filter fails on the internal search step: no retry needed", async () => {
+  const { post, sent } = setup({ moderation: (n) => (n === 2 ? { ...clean, output: broken } : clean) });
+  assert.equal((await post({ message: "Are you open?" })).body.action, "replied");
+  assert.equal(sent.length, 3);
+});
+
+test("safety filter: only one retry per message, and a flag on the retry counts", async () => {
+  const twice = setup({ moderation: (n) => ([1, 4].includes(n) ? { input: broken, output: broken } : clean) });
+  assert.equal((await twice.post({ message: "Are you open?" })).status, 503);
+  assert.equal(twice.sent.length, 4);
+  const late = setup({ moderation: (n) => ({ ...clean, input: n === 1 ? broken : moderated("hate") }) });
+  assert.equal((await late.post({ message: "Are you open?" })).body.action, "handed_off");
 });
 
 test("the model cannot write to the visitor outside a checked reply", async () => {
