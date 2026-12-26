@@ -6,6 +6,8 @@ import ARTICLES from "../../data/help_articles.json" with { type: "json" };
 export const MODEL = "gpt-6-luna";
 export const MAX_TURNS = 5;
 export const MAX_OUTPUT_TOKENS = 1000; // per call, reasoning included
+export const MAX_REPLY = 400; // characters
+export const MODERATION_MODEL = "omni-moderation-latest";
 const CALL_TIMEOUT_MS = 20_000;
 
 const ROUTINE_TOPICS = ["hours", "repairs", "rentals", "returns_warranty"];
@@ -60,6 +62,8 @@ export const FUNCTIONS = [
   }),
   tool("hand_off", "Pass the conversation to a member of staff.", { reason: { type: "string" } }),
 ];
+
+export const AGENT_HANDED_OFF = "The reply agent could not answer this from the help articles.";
 
 /** A person has to take this conversation. */
 class HandOff extends Error {}
@@ -132,6 +136,7 @@ export function staffReason(triage) {
 /** Why a proposed reply may not be sent, or null if it may. */
 export function replyProblem(reply, articleIds, seen) {
   if (!reply.trim()) return "The reply is empty.";
+  if ([...reply].length > MAX_REPLY) return "The reply is too long.";
   if (!articleIds.length) return "A reply must cite at least one help article.";
   const unknown = articleIds.filter((id) => !seen.has(id));
   if (unknown.length) return `These articles were not returned by a search: ${unknown.join(", ")}.`;
@@ -144,33 +149,47 @@ export function replyProblem(reply, articleIds, seen) {
 
 // ---------------------------------------------------------------- agents
 
-/** Returns create(request): one call to OpenAI's Responses API. */
-export function openAI({ apiKey, url, safetyIdentifier, usage, fetcher = fetch }) {
-  return async (request) => {
-    let body;
-    try {
-      const response = await fetcher(url, {
-        method: "POST",
-        headers: { "content-type": "application/json", authorization: `Bearer ${apiKey}` },
-        body: JSON.stringify({
-          model: MODEL,
-          max_output_tokens: MAX_OUTPUT_TOKENS,
-          reasoning: { effort: "low" },
-          store: false,
-          safety_identifier: safetyIdentifier,
-          ...request,
-        }),
-        signal: AbortSignal.timeout(CALL_TIMEOUT_MS),
-      });
-      if (!response.ok) {
-        await response.body?.cancel();
-        throw new Error();
-      }
-      body = await response.json();
-    } catch {
-      // No detail on purpose: an upstream error may repeat the request or name the account.
-      throw new AIUnavailable("The AI service did not answer.");
+async function post(url, apiKey, body, fetcher) {
+  try {
+    const response = await fetcher(url, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${apiKey}` },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(CALL_TIMEOUT_MS),
+    });
+    if (!response.ok) {
+      await response.body?.cancel();
+      throw new Error();
     }
+    return await response.json();
+  } catch {
+    // No detail on purpose: an upstream error may repeat the request or name the account.
+    throw new AIUnavailable("The AI service did not answer.");
+  }
+}
+
+/** Returns unsafe(text): OpenAI's free moderation, used on the message and on the reply. */
+export function moderator({ apiKey, base, fetcher = fetch }) {
+  return async (text) => {
+    const body = await post(`${base}/moderations`, apiKey, { model: MODERATION_MODEL, input: text }, fetcher);
+    const categories = body.results?.[0]?.categories;
+    if (!categories) throw new AIUnavailable("The safety filter did not answer.");
+    // "violence" includes any injury, and a customer who fell off a bike must still get triaged.
+    return Object.entries(categories).some(([name, flagged]) => flagged && !name.startsWith("violence"));
+  };
+}
+
+/** Returns create(request): one call to OpenAI's Responses API. */
+export function openAI({ apiKey, base, safetyIdentifier, usage, fetcher = fetch }) {
+  return async (request) => {
+    const body = await post(`${base}/responses`, apiKey, {
+      model: MODEL,
+      max_output_tokens: MAX_OUTPUT_TOKENS,
+      reasoning: { effort: "low" },
+      store: false,
+      safety_identifier: safetyIdentifier,
+      ...request,
+    }, fetcher);
     usage.model = body.model ?? MODEL;
     usage.calls += 1;
     usage.input_tokens += body.usage?.input_tokens ?? 0;
@@ -243,8 +262,8 @@ async function answer(message, steps, create) {
     if (!calls.length) throw new HandOff("The reply agent ended without a decision.");
 
     // A hand-off wins over anything else asked for in the same turn.
-    const handOff = calls.find((call) => call.name === "hand_off");
-    if (handOff) throw new HandOff(String(handOff.data.reason ?? "The reply agent handed off."));
+    // The reason is a fixed sentence: the model's own words are not shown to visitors.
+    if (calls.some((call) => call.name === "hand_off")) throw new HandOff(AGENT_HANDED_OFF);
 
     // With store=false the whole output, reasoning included, is sent back.
     history.push(...response.output);
@@ -261,13 +280,18 @@ async function answer(message, steps, create) {
  * Triage, route, then answer. A model that misbehaves ends with a person.
  * AIUnavailable is the only error that gets out.
  */
-export async function triageMessage(message, create) {
+export async function triageMessage(message, create, unsafe = async () => false) {
   const outcome = {
     action: "handed_off", topic: "other", urgency: "normal",
     reply: "", reason: "", article_ids: [], steps: [],
   };
   try {
     if (!message.trim()) throw new HandOff("The message is empty.");
+    if (await unsafe(message)) {
+      outcome.urgency = "high";
+      outcome.steps.push("Safety filter: message not passed to the agents");
+      throw new HandOff("The safety filter sent this message to a person.");
+    }
     const triage = await classify(message, create);
     outcome.topic = triage.topic;
     outcome.urgency = triage.urgency;
@@ -279,6 +303,10 @@ export async function triageMessage(message, create) {
     }
     outcome.steps.push("Router: routine topic, passed to the reply step");
     const accepted = await answer(message, outcome.steps, create);
+    if (await unsafe(accepted.reply)) {
+      outcome.steps.push("Safety filter: reply not sent");
+      throw new HandOff("The safety filter blocked the reply.");
+    }
     outcome.reply = accepted.reply;
     outcome.article_ids = accepted.articleIds;
     outcome.action = "replied";

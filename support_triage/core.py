@@ -8,6 +8,8 @@ STAFF_TOPICS = ("order_status", "billing", "complaint", "safety", "other")
 TOPICS = ROUTINE_TOPICS + STAFF_TOPICS
 URGENCIES = ("low", "normal", "high")
 
+MAX_REPLY = 400  # characters; the longest article has about 130
+
 REPLIED = "replied"
 HANDED_OFF = "handed_off"
 
@@ -53,6 +55,8 @@ def reply_problem(reply: str, article_ids: list[str], seen: dict) -> str | None:
     """Why a proposed reply may not be sent, or None if it may."""
     if not reply.strip():
         return "The reply is empty."
+    if len(reply) > MAX_REPLY:
+        return "The reply is too long."
     if not article_ids:
         return "A reply must cite at least one help article."
     unknown = [str(i) for i in article_ids if i not in seen]

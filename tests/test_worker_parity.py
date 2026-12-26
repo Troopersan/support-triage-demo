@@ -47,6 +47,8 @@ CONVERSATIONS = {
     "hand-off wins": [message(), call(find()), call(send(), STOP)],
     "invented price, then corrected": [message(), call(find()), call(send("Only 20 EUR")), call(send())],
     "article never searched": [message(), call(send()), call(STOP)],
+    "reply too long": [message(), call(find()), call(send("a" * 401)), call(STOP)],
+    "longest reply": [message(), call(find()), call(send("\U0001F6B2" * 400))],
     "empty reply": [message(), call(find()), call(send(" ")), call(STOP)],
     "no article cited": [message(), call(find()), call(send(ids=())), call(STOP)],
     "invalid tool input": [message(), call(("send_reply", {"reply": 5})), call(STOP)],
@@ -78,8 +80,10 @@ def run_python(responses):
     queue = [as_sdk(r) for r in responses]
     client = SimpleNamespace(responses=SimpleNamespace(create=lambda **_: queue.pop(0)))
     outcome = openai_agents.triage_message("How much is a tune-up?", client=client)
-    # The web server hides technical details of an unexpected failure.
+    # The web server shows fixed sentences instead of technical details or the model's words.
     reason = "Automation failed." if outcome.reason.startswith("Automation failed") else outcome.reason
+    if reason == STOP[1]["reason"]:
+        reason = "The reply agent could not answer this from the help articles."
     return {"action": outcome.action, "topic": outcome.topic, "urgency": outcome.urgency,
             "reply": outcome.reply, "reason": reason, "article_ids": outcome.article_ids,
             "steps": outcome.steps}

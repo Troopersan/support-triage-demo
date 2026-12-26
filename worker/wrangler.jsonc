@@ -9,7 +9,7 @@
   "observability": { "enabled": false },
   "vars": {
     "ALLOWED_ORIGINS": "https://troopersan.github.io",
-    "OPENAI_URL": "https://api.openai.com/v1/responses",
+    "OPENAI_BASE": "https://api.openai.com/v1",
     "DAILY_PER_VISITOR": "15",
     "DAILY_TOTAL": "100"
   },

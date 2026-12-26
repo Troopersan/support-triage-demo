@@ -12,7 +12,7 @@ const outcomes = [];
 for (const responses of cases.conversations) {
   const queue = [...responses];
   const create = js.openAI({
-    apiKey: "", url: "", usage: { calls: 0, input_tokens: 0, output_tokens: 0 },
+    apiKey: "", base: "", usage: { calls: 0, input_tokens: 0, output_tokens: 0 },
     fetcher: async () => Response.json(queue.shift()),
   });
   outcomes.push(await js.triageMessage("How much is a tune-up?", create));

@@ -66,6 +66,8 @@ Each message takes one API call for triage and, if it is routine, usually two or
 - **The key stays on the server**, as a Cloudflare secret.
 - **It is not an open proxy.** Prompts, model, tools and articles are fixed on the server. A visitor sends up to 300 characters of text and nothing else.
 - **Limits are counted on the server**: 15 messages per visitor and 100 in total per day, at most 6 model calls per message and 1,000 output tokens per call. If the counter fails, the model is not called.
+- **Safety filter.** OpenAI's free moderation checks the message before the agents see it and the reply before it is sent. Flagged messages go to a person. Injuries alone are not flagged, so accident reports are still triaged. If the filter fails, the agents are not called.
+- **The model's own words are shown only as a checked reply.** When an agent hands off, the page shows a fixed sentence.
 - **Visitor text is not stored or logged by the server.** To count the limits it keeps a salted hash of the IP address, deleted after midnight UTC, and sends that hash to OpenAI as an anonymous visitor code. OpenAI may keep requests for up to 30 days to detect abuse.
 - **Cost** at `gpt-6-luna` prices from December 2026 (0.10 USD per million input tokens, 0.50 USD output): the live test below used 4,741 input and 606 output tokens for eight messages, about 0.0008 USD in total. With every message at its maximum, it would be about 0.005 USD each, or 0.50 USD per day.
 
@@ -73,7 +75,7 @@ To try it locally for free, with a pretend model that is not AI, create `worker/
 
 ```text
 OPENAI_API_KEY="fake"
-OPENAI_URL="http://127.0.0.1:8788/v1/responses"
+OPENAI_BASE="http://127.0.0.1:8788/v1"
 ALLOWED_ORIGINS="http://127.0.0.1:8000"
 ```
 
@@ -85,7 +87,7 @@ cd worker && node dev/fake-openai.mjs     # the pretend model
 python -m http.server 8000                # the page
 ```
 
-`npm test` in `worker/` runs the server tests, and `python -m unittest` includes the comparison between the two versions when Node is installed.
+`npm run attack` in `worker/` sends 32 attacks and hard messages to the real AI (billed); with `-- --fake` it uses the pretend model. `npm test` runs the server tests, and `python -m unittest` includes the comparison between the two versions when Node is installed.
 
 ## Safety rules
 
@@ -94,6 +96,7 @@ These are enforced in code, not only asked for in a prompt:
 - **Urgent and sensitive messages never reach the reply agent.** Safety, billing, complaints, order status, unknown topics and requests for a person go to staff.
 - **A reply must cite an article the agent actually found.**
 - **A reply with a number that is not in the cited articles is blocked**, so a price or a time written in digits cannot be made up.
+- **A reply longer than 400 characters is blocked**, so the agent is of little use for writing other texts.
 - **A hand-off wins** if the agent asks for both a hand-off and a reply.
 - **Failures go to a person**: API errors, refusals, cut-off answers and too many turns.
 - **Customer text is treated as data.** This lowers the risk of prompt injection but does not remove it.

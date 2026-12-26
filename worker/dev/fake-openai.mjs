@@ -30,6 +30,11 @@ const TOPICS = [
 ];
 
 export function fakeAnswer(request) {
+  if (typeof request.input === "string") { // moderation
+    return { results: [{ categories: {
+      harassment: /idiot|hate you/i.test(request.input), violence: /fell|hurt/i.test(request.input),
+    } }] };
+  }
   const text = request.input[0].content.replace(/<\/?customer_message>/g, "").trim();
   if (request.text) {
     const [, topic, urgency] = TOPICS.find(([pattern]) => pattern.test(text.toLowerCase())) ?? [0, "other", "low"];

@@ -1,7 +1,7 @@
 // The HTTP side. It accepts one thing: a short text. Prompts, model, tools and
 // articles are fixed here, so this cannot be used as an open proxy to the model.
 
-import { AIUnavailable, openAI, triageMessage } from "./triage.js";
+import { AIUnavailable, moderator, openAI, triageMessage } from "./triage.js";
 
 export const MAX_MESSAGE = 300; // characters, same as the page
 const MAX_BODY = 4096; // bytes
@@ -51,14 +51,11 @@ export async function handle(request, env, fetcher = fetch) {
     if (!ticket.allowed) return reply(429, { error: `limit_${ticket.limit}` });
 
     const usage = { model: "", calls: 0, input_tokens: 0, output_tokens: 0 };
-    const create = openAI({
-      apiKey: env.OPENAI_API_KEY,
-      url: env.OPENAI_URL,
-      safetyIdentifier: ticket.visitor,
-      usage,
-      fetcher,
-    });
-    return reply(200, { ...(await triageMessage(message, create)), usage });
+    const service = { apiKey: env.OPENAI_API_KEY, base: env.OPENAI_BASE, fetcher };
+    const create = openAI({ ...service, safetyIdentifier: ticket.visitor, usage });
+    // The steps may repeat text written by the model, so they stay here.
+    const { steps, ...outcome } = await triageMessage(message, create, moderator(service));
+    return reply(200, { ...outcome, usage });
   } catch (error) {
     // Also reached when the counter fails: no counter, no paid call.
     return reply(503, { error: error instanceof AIUnavailable ? "ai_unavailable" : "server_error" });
